@@ -37,6 +37,7 @@
     "fine_turn": "미세 회전",
     "mirror": "대칭",
     "size": "크기",
+    "taller_flatter": "높게 / 낮게",
     "strength": "세기",
     "lift": "위 / 아래",
     "distance": "가까이 / 멀리",
@@ -679,6 +680,7 @@
       "size": "{0} · 크기 {1}",
       "height": " · 높이 {0}",
       "thick": "{0} · 두께 {1}",
+      "layers": "두께 {0}칸",
       "click_hint": "클릭하면 미리보기, 다시 클릭하거나 {0} 키를 누르면 만들기",
       "clearcube": "{0} · {1} × {1} × {1}",
       "marked_area": "{0} · 표시한 영역",
@@ -1948,7 +1950,7 @@
     },
     "floor": {
       "name": "바닥",
-      "usage": "floor <재료 또는 혼합>"
+      "usage": "floor <재료 또는 혼합> [thickness=<칸>]"
     },
     "help": {
       "name": "도움말",
@@ -1996,7 +1998,7 @@
     },
     "masonry": {
       "name": "석조",
-      "usage": "masonry <재료 또는 혼합> [solid|walls|floor|round|roundwalls|roundfloor] [anchor=x,y,z]",
+      "usage": "masonry <재료 또는 혼합> [solid|walls|floor|round|roundwalls|roundfloor] [thickness=<바닥 칸>] [anchor=x,y,z]",
       "bad_anchor": "기준점은 10,4,-3 같은 칸 좌표입니다.",
       "bad_kind": "\"{0}\"은(는) 석조 모양이 아닙니다."
     },

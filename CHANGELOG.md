@@ -10,6 +10,8 @@ Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer
 - A small mark in the world shows the spot, and <kbd>R</kbd> and <kbd>M</kbd> turn and mirror the build round it.
 - Typed: `hold=x,y,z` on `//copy`, `//cut` and `//bp save`.
 - A setting you change in Kiln's Mods menu counts at once. Before, the side panel's edge, the reminders, the brush preview and the wall outlines waited for the next game start. **Settings** now also says when the edge you chose is too narrow for the side panel.
+- <kbd>Shift</kbd> + <kbd>Q</kbd> + wheel makes a shape in your hand taller or flatter, also once it is set down.
+- Box floor and Round floor have a **Thickness**, 1 to 32 cells, on their cards and on the same keys. Typed: `thickness=` on `//floor` and `//masonry`.
 
 ## 1.14.0 — Walls that hold water, and props along a line
 

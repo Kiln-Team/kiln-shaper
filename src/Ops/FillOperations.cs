@@ -123,7 +123,7 @@ public sealed class OutlineOperation : PatternKernelOperation
     protected override Func<SCellVolume, CoreSel, CellMask, ICellPattern, List<SCellChange>> Kernel => EditOperations.Outline;
 }
 
-/// <summary><c>floor &lt;pattern&gt;</c>: the selection's bottom layer.</summary>
+/// <summary><c>floor &lt;pattern&gt;</c>: the selection's bottom layer, or <c>thickness=</c> layers from the bottom up.</summary>
 public sealed class FloorOperation : PatternKernelOperation
 {
     /// <inheritdoc/>
@@ -133,10 +133,25 @@ public sealed class FloorOperation : PatternKernelOperation
     public override string DisplayName => "Floor";
 
     /// <inheritdoc/>
-    public override string Usage => "floor <material or mix>";
+    public override string Usage => "floor <material or mix> [thickness=<cells>]";
 
     /// <inheritdoc/>
     protected override Func<SCellVolume, CoreSel, CellMask, ICellPattern, List<SCellChange>> Kernel => EditOperations.Floor;
+
+    /// <inheritdoc/>
+    protected override KernelCall? Prepare(OperationContext ctx, out OperationOutcome? refusal)
+    {
+        if (base.Prepare(ctx, out refusal) is not { } call) return null;
+        if (!FloorLayers.Read(ctx, out int layers, out var error))
+        {
+            refusal = OperationOutcome.Refused(RefusalCode.BadArguments, error!);
+            return null;
+        }
+        if (layers == 1) return call;
+        var pattern = KernelArgs.Pattern(ctx, PatternWord, out _)!;
+        var mask = KernelArgs.Mask(ctx, out _)!;
+        return call with { Run = (v, s) => EditOperations.Floor(v, s, mask, pattern, layers) };
+    }
 }
 
 /// <summary><c>ceiling &lt;pattern&gt;</c>: the selection's top layer.</summary>

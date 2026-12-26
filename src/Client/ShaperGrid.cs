@@ -101,8 +101,8 @@ public static class ShaperHud
 {
     // How early a key leaves a row that is too long (ShaperHint.Spare; the highest first). The clicks, making it, picking it up
     // and Esc always stay. The tools go first: the strip names their key as well.
-    internal const int SpareTools = 9, SpareMaterial = 8, SpareDistance = 7, SpareMirror = 6, SpareCorners = 5, SpareStrength = 4, SpareTurn = 3,
-        SpareLift = 2, SpareSize = 1;
+    internal const int SpareTools = 9, SpareMaterial = 8, SpareDistance = 7, SpareMirror = 6, SpareCorners = 5, SpareTall = 5, SpareStrength = 4,
+        SpareTurn = 3, SpareLift = 2, SpareSize = 1;
 
     // What a row is made from. The row stays the same object while this does (it is asked for every tick).
     private readonly record struct Now(HandState Hand, bool Pos1, bool Pos2, SelectionShape? Marked, bool Connected, EscapeStep Esc, bool Picking,
@@ -234,6 +234,7 @@ public static class ShaperHud
         if (hand.Can(HandKeys.Mirror) && hand.KeyFor(HandKeys.Mirror) is { } mirror) row.Add(ShaperHint.Press(mirror, ShaperLocale.Get("hints.mirror")) with { Spare = SpareMirror });
         // An Outline and a Curve name Shift + wheel themselves: it is their height and their thickness.
         if (hand.Can(HandKeys.Size) && own is null) Size(row, keys, ShaperLocale.Get("hints.size"));
+        if (hand.Can(HandKeys.Tall) && own is null) Tall(row, hand);
         if (hand.Can(HandKeys.Strength) && own is null && keys.Hint(ShaperHint.Wheel(ShaperLocale.Get("hints.strength"), "Alt")) is { } strength)
             row.Add(strength with { Spare = SpareStrength });
         Lift(row, hand);
@@ -311,6 +312,13 @@ public static class ShaperHud
     private static void Size(List<ShaperHint> row, ShortcutMap keys, string label)
     {
         if (keys.Hint(ShaperHint.Wheel(label, "Shift")) is { } size) row.Add(size with { Spare = SpareSize });
+    }
+
+    // Beside the size's hint: a shape's height, or a floor's thickness.
+    private static void Tall(List<ShaperHint> row, HandState hand)
+    {
+        if (hand.KeyFor(HandKeys.Tall) is not { } key) return;
+        Wheel(row, hand.Shortcuts, hand.Tool.Thickness is null ? ShaperLocale.Get("hints.taller_flatter") : ShaperLocale.Get("panel.row.thickness"), key, spare: SpareTall);
     }
 
     private static void Lift(List<ShaperHint> row, HandState hand)

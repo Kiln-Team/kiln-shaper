@@ -251,7 +251,7 @@ public static class KernelArgs
     // A setting's name starting a sentence; a key without a text of its own is its typed word, capitalised (a keyword).
     private static string Plain(string key, string? language) => key switch
     {
-        Ids.Thickness => ShaperLocale.In(language, "ops.numbers.thickness"),
+        Ids.Thickness or Ids.FloorThickness => ShaperLocale.In(language, "ops.numbers.thickness"),
         Ids.Strength => ShaperLocale.In(language, "ops.numbers.strength"),
         Ids.Radius or Ids.Size => ShaperLocale.In(language, "ops.numbers.size"),
         Ids.Height => ShaperLocale.In(language, "ops.numbers.height"),

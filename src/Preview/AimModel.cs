@@ -242,9 +242,10 @@ internal readonly record struct AimShape(AimShapeKind Kind, int Radius = 0, int 
                 double.IsFinite(v) ? Math.Clamp(Math.Ceiling(v), 0, BrushPreset.MaxSize) : 4;
             int radius = Math.Clamp((int)r, 1, BrushPreset.MaxSize);
             int height = int.TryParse(parameters?.GetValueOrDefault(ShaperToolIds.Height) ?? "8", out int h) ? Math.Clamp(h, 1, KernelArgs.NoMax) : 8;
-            // A floor is one row; a ball is as high as it is wide; the oval has a height and, like the ball, is centred on the aim.
+            // A floor is as high as it is thick, from the row on the aimed cell up; a ball is as high as it is wide; the oval has a
+            // height and, like the ball, is centred on the aim.
             string? kind = parameters?.GetValueOrDefault(ShaperToolIds.Kind);
-            if (ShapeChoices.IsFloor(operation, kind)) height = 1;
+            if (ShapeChoices.IsFloor(operation, kind)) height = ShapeChoices.FloorLayers(parameters);
             else if (!ShapeChoices.HasHeight(operation, kind)) height = (int)Math.Min(2L * radius + 1, int.MaxValue);
             bool column = operation is "cyl" or "masonry" or "cone" or "pyramid" or "wedge";
             int thickness = int.TryParse(parameters?.GetValueOrDefault(ShaperToolIds.Thickness), NumberStyles.Integer, CultureInfo.InvariantCulture, out int thick)

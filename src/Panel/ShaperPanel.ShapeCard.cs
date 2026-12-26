@@ -23,7 +23,7 @@ public sealed partial class ShaperPanel
         DrawMaterials(ui, k, v);
         Section(ui, k, ShaperLocale.Get("panel.row.size"));
         if (Switch(ui, ChipLabel(ShaperLocale.Get("panel.shapes.fit_area"), "shapes.fit"), ref useSelectionSize)) Choose(job!, v, close: false);
-        var rows = ShapeRows.Of(v, useSelectionSize, AimsShapes);
+        var rows = ShapeRows.Of(v, useSelectionSize, AimsShapes, ThickensFloors);
         if (useSelectionSize)
         {
             DrawMarkedArea(ui, k);
@@ -35,7 +35,7 @@ public sealed partial class ShaperPanel
             if (rows.Across) AcrossOption(ui, k, "shape.size", ref radius, 1, 128);
             if (rows.Height) CellsOption(ui, k, "shape.height", ShaperLocale.Get("panel.row.height"), ref height, 1, 256);
         }
-        if (rows.Thickness) CellsOption(ui, k, "shape.thickness", ShaperLocale.Get("panel.row.thickness"), ref thickness, 1, 32);
+        if (rows.Thickness) CellsOption(ui, k, "shape.thickness", ShaperLocale.Get("panel.row.thickness"), ref thickness, 1, Ops.FloorLayers.Most);
         if (rows.Depth) DrawArchDepth(ui, k);
         if (rows.Opening) DrawArchOpening(ui, k);
         if (v.Op == "wedge") DrawWedgeOptions(ui, k);
@@ -51,10 +51,14 @@ public sealed partial class ShaperPanel
         /// <param name="v">The shape.</param>
         /// <param name="fits">It takes the marked area's size.</param>
         /// <param name="aims">The server knows an arch's depth and opening (<see cref="ServerCan.AimedShapes"/>).</param>
-        public static ShapeRows Of(JobVariant v, bool fits, bool aims) => new(
-            !fits && v.Op != "line", !fits && ShapeChoices.HasHeight(v.Op, v.Value), v.Op is "hollowsphere" or "arch" or "line",
+        /// <param name="floors">The server makes a floor as thick as asked (<see cref="ServerCan.ThickFloors"/>).</param>
+        public static ShapeRows Of(JobVariant v, bool fits, bool aims, bool floors = true) => new(
+            !fits && v.Op != "line", !fits && ShapeChoices.HasHeight(v.Op, v.Value),
+            v.Op is "hollowsphere" or "arch" or "line" || floors && ShapeChoices.IsFloor(v.Op, v.Value),
             v.Op == "arch" && aims && !fits, v.Op == "arch" && aims);
     }
+
+    private bool ThickensFloors => (session.ServerCan & ServerCan.ThickFloors) != 0;
 
     /// <summary>How deep an aimed Arch is; in the marked area it is as deep as the area.</summary>
     private int ArchDepth => archDepth > 0 ? archDepth : thickness;
