@@ -35,7 +35,7 @@ public sealed class WordsTests
     private static readonly string[] Typed =
     [
         "*.usage", "chat.*", "commands.*", "*_typed", "plan.ops.bad_action", "errors.unknown_action", "tools.curve.none_yet", "tools.curve.bad_size",
-        "ops.arch.bad_*", "ops.wedge.bad_*", "ops.line.bad_ends", "ops.smooth.bad_fragments", "ops.clearcube.bad_a*", "ops.clearcube.where_are_you",
+        "ops.arch.bad_*", "ops.clipboard.bad_hold", "ops.wedge.bad_*", "ops.line.bad_ends", "ops.smooth.bad_fragments", "ops.clearcube.bad_a*", "ops.clearcube.where_are_you",
         "ops.brush.bad_ray", "ops.brush.bad_at", "ops.brush.unknown_*", "ops.brush.too_many_numbers", "ops.fill.say_radius", "ops.kept.more",
         "ops.kept.release_hint", "ops.release.which", "ops.release.no_such_area", "ops.release.look_first", "ops.polygon.status_none",
         "ops.survival.usage_hint", "ops.wand.mode_on", "ops.materials.no_water", "share.library.confirm_command",

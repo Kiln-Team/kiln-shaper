@@ -243,17 +243,21 @@ internal sealed class ScreenServer : IShaperTransport, IShaperReplies
         catch (Exception e) { Note($"{r.Op}: {e}"); }
     }
 
-    // Mirrors ShaperServer.WithCopySize so the client learns the copy's real box in screen pictures too.
+    // Mirrors ShaperServer.WithCopySize so the client learns the copy's real box and its point in screen pictures too.
     private ShaperArgs? WithCopySize(ShaperArgs? data)
     {
         if (!Pipeline.TryGetState(Me, out var state)) return data;
-        string size = (state.Clipboard as KilnShaper.Ops.ClipboardStore)?.Value is { Bounds: var b }
-            ? ShaperArgs.FormatCell(new(b.SizeX, b.SizeY, b.SizeZ)) : "none";
-        if (size == (state.CopySizeSaid ?? "none")) return data;
-        state.CopySizeSaid = size;
+        var store = state.Clipboard as KilnShaper.Ops.ClipboardStore;
+        string size = store?.Value is { Bounds: var b } ? ShaperArgs.FormatCell(new(b.SizeX, b.SizeY, b.SizeZ)) : "none";
+        string? hold = store?.Value is null ? null
+            : FormattableString.Invariant($"{store.Made}:{(store.Point is { } p ? ShaperArgs.FormatCell(new(p.X, p.Y, p.Z)) : "")}");
+        bool sized = size != (state.CopySizeSaid ?? "none"), held = hold is not null && hold != state.CopyHoldSaid;
+        if (!sized && !held) return data;
         var said = new ShaperArgs();
         if (data is not null) foreach (var (key, value) in data.Items) said.Set(key, value);
-        return said.Set(ShaperProtocol.CopySizeKey, size);
+        if (sized) said.Set(ShaperProtocol.CopySizeKey, state.CopySizeSaid = size);
+        if (held) said.Set(ShaperProtocol.CopyHoldKey, state.CopyHoldSaid = hold!);
+        return said;
     }
 }
 

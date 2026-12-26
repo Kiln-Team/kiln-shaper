@@ -78,6 +78,9 @@ internal sealed class BlueprintDetailLayout
     public ShaperRect Name { get; }
     public ShaperRect Metadata { get; }
     public ShaperRect Picture { get; }
+    /// <summary>The button "Hold it by", beside "Place it" (in a row of its own under the buttons where the pane is too narrow for
+    /// two beside each other); none (no height) for a blueprint that can't be placed.</summary>
+    public ShaperRect Hold { get; }
     /// <summary>The row under the buttons with the switch "Fit it to the ground"; none (no height) for a blueprint that can't be placed.</summary>
     public ShaperRect Fit { get; }
     /// <summary>The row under <see cref="Fit"/> with the switch "Line up with the last piece"; none (no height) for a blueprint that can't be placed.</summary>
@@ -86,7 +89,8 @@ internal sealed class BlueprintDetailLayout
     /// none without it.</summary>
     public ShaperRect OnMark { get; }
     private readonly float actionTop, row, actionWidth, gap, split;
-    private readonly int columns;
+    private readonly int columns, count;
+    private readonly bool holdBeside; // "Hold it by" shares "Place it"'s row, and the others share the rows under it
     /// <summary>How much Kiln's Text size grows the name, action and metadata rows (UiKit.TextGrow, 1 to 1.4).</summary>
     public float Grow { get; }
     /// <summary>The lines the name and the two metadata texts get: what they ask for, as far as the picture can spare it.</summary>
@@ -104,8 +108,10 @@ internal sealed class BlueprintDetailLayout
     {
         Area = area;
         Grow = Math.Max(1, grow);
-        columns = ColumnsIn(actions, area.Width, unit);
-        int rows = (actions + columns - 1) / columns;
+        count = actions;
+        holdBeside = fit && Wide(area.Width, unit);
+        columns = holdBeside ? 2 : ColumnsIn(actions, area.Width, unit);
+        int rows = Rows(actions, area.Width, unit, holdBeside);
         Unit = Math.Max(.001f, Math.Min(unit, area.Height / WordUnits(actions, area.Width, unit, Grow, fit)));
         gap = 8 * Unit;
         actionWidth = Math.Max(1, (area.Width - (columns - 1) * gap) / columns);
@@ -117,6 +123,14 @@ internal sealed class BlueprintDetailLayout
         Name = new(area.X, area.Y, area.Width, NameLines * NameStep);
         actionTop = Name.Bottom + 4 * Unit; row = RowUnits * Grow * Unit;
         float below = fit ? Action(actions - 1).Bottom : actionTop + rows * row, switchHeight = fit ? SwitchUnits * Unit : 0;
+        float high = fit ? ButtonUnits * Grow * Unit : 0;
+        if (holdBeside) Hold = new(area.X + actionWidth + gap, actionTop, actionWidth, high);
+        else
+        {
+            // in its own row, the same space apart as the buttons above
+            Hold = new(area.X, fit ? below + (RowUnits - ButtonUnits) * Grow * Unit : below, area.Width, high);
+            below = Hold.Bottom;
+        }
         Fit = new(area.X, below, area.Width, switchHeight);
         LineUp = new(area.X, Fit.Bottom, area.Width, switchHeight);
         Metadata = new(area.X, LineUp.Bottom, area.Width, MetadataLines * MetadataStep);
@@ -127,15 +141,35 @@ internal sealed class BlueprintDetailLayout
         OnMark = new(first.Right - first.Height, first.Y, first.Height, first.Height);
         split = first.Height + 4 * Unit;
     }
-    private static int ColumnsIn(int actions, float width, float unit) => actions > 2 && width >= 320 * unit ? 2 : 1;
+    private static bool Wide(float width, float unit) => width >= 320 * unit;
+    private static int ColumnsIn(int actions, float width, float unit) => actions > 2 && Wide(width, unit) ? 2 : 1;
+    /// <summary>How many of the other buttons stand in one row under "Place it" and "Hold it by".</summary>
+    private const int Under = 3;
+    private static int Rows(int actions, float width, float unit, bool holdBeside)
+    {
+        if (holdBeside) return 1 + (actions - 1 + Under - 1) / Under;
+        int columns = ColumnsIn(actions, width, unit);
+        return (actions + columns - 1) / columns;
+    }
     /// <summary>The units the name, the buttons and the metadata need at their own size.</summary>
     public static float WordUnits(int actions, float width, float unit, float grow, bool fit = false)
     {
-        int columns = ColumnsIn(actions, width, unit);
-        return (66 + (actions + columns - 1) / columns * RowUnits) * grow + (fit ? SwitchesUnits(grow) : 0);
+        bool holdBeside = fit && Wide(width, unit);
+        return (66 + Rows(actions, width, unit, holdBeside) * RowUnits) * grow +
+            (fit ? (holdBeside ? 0 : RowUnits * grow) + SwitchesUnits(grow) : 0);
     }
-    public ShaperRect Action(int index) => new(Area.X + index % columns * (actionWidth + gap), actionTop + index / columns * row,
-        index == 0 ? Math.Max(1, actionWidth - split) : actionWidth, ButtonUnits * Grow * Unit);
+    public ShaperRect Action(int index)
+    {
+        float high = ButtonUnits * Grow * Unit;
+        if (holdBeside && index > 0)
+        {
+            int under = (index - 1) / Under, inRow = Math.Min(Under, count - 1 - under * Under);
+            float each = Math.Max(1, (Area.Width - (inRow - 1) * gap) / inRow);
+            return new(Area.X + (index - 1) % Under * (each + gap), actionTop + (1 + under) * row, each, high);
+        }
+        return new(Area.X + index % columns * (actionWidth + gap), actionTop + index / columns * row,
+            index == 0 ? Math.Max(1, actionWidth - split) : actionWidth, high);
+    }
 }
 
 /// <summary>A blueprint tile's picture and words in its box: the picture gives a long name a second and a third line, a short
@@ -209,4 +243,8 @@ internal sealed class BlueprintDetailText
         var label = fit(full, GameTextStyle.UiControl, size, size, width, 1, 1);
         return label.Cut ? fit(plain, GameTextStyle.UiControl, size, ActionUnits * small, width, Layout.Action(index).Height - 4 * Layout.Unit, 2) : label;
     }
+
+    /// <summary>The label of a button as wide as <paramref name="box"/>: on one line, on two in smaller letters where it must.</summary>
+    public BlueprintText Fitted(ShaperRect box, string label) =>
+        fit(label, GameTextStyle.UiControl, ActionUnits * words, ActionUnits * small, box.Width - 20 * Layout.Unit, box.Height - 4 * Layout.Unit, 2);
 }

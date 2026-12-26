@@ -135,7 +135,7 @@ internal sealed class ShaperServer : IShaperReplies, IDisposable
         var state = Pipeline.StateOf(net.Player);
         state.Protocol = hello.Protocol;
         state.Brushes = Math.Clamp(hello.Brushes, 1, Tools.ShaperBrushItem.Count);
-        state.CopySizeSaid = null;
+        state.CopySizeSaid = state.CopyHoldSaid = null;
         Tools.WandHeldServer.Resync(net.Player, hello.ReadsHand, state.Brushes);
         net.Reply(Welcome(net.Player, hello.Protocol));
     }
@@ -212,7 +212,7 @@ internal sealed class ShaperServer : IShaperReplies, IDisposable
         var state = Pipeline.StateOf(player);
         state.Protocol = hello.Protocol;
         state.Brushes = Math.Clamp(hello.Brushes, 1, Tools.ShaperBrushItem.Count);
-        state.CopySizeSaid = null;
+        state.CopySizeSaid = state.CopyHoldSaid = null;
         Tools.WandHeldServer.Resync(player, hello.ReadsHand, state.Brushes);
         SendTo(player, Welcome(player, hello.Protocol));
     }
@@ -517,17 +517,23 @@ internal sealed class ShaperServer : IShaperReplies, IDisposable
             SendTo(player, new ShaperResult(request.Id, request.Op, true, 0, 0, outcome.Text, copy ?? outcome.Data!));
     }
 
-    /// <summary><paramref name="data"/> with the size of the player's copy, when their client hasn't heard this size yet; else null.
-    /// Every answer is asked, so whatever changed the copy (a copy, a turn, a Blueprint, a typed command) says it.</summary>
+    /// <summary><paramref name="data"/> with the size of the player's copy and the point it is held by, where their client hasn't
+    /// heard them yet; else null. Every answer is asked, so whatever changed the copy (a copy, a turn, a Blueprint, a typed
+    /// command) says it.</summary>
     internal ShaperArgs? WithCopySize(EntityId player, ShaperArgs? data)
     {
         if (!Pipeline.TryGetState(player, out var state) || state.Protocol == 0) return null;
-        string size = (state.Clipboard as ClipboardStore)?.Value is { Bounds: var b } ? ShaperArgs.FormatCell(new(b.SizeX, b.SizeY, b.SizeZ)) : "none";
-        if (size == (state.CopySizeSaid ?? "none")) return null;
-        state.CopySizeSaid = size;
+        var store = state.Clipboard as ClipboardStore;
+        string size = store?.Value is { Bounds: var b } ? ShaperArgs.FormatCell(new(b.SizeX, b.SizeY, b.SizeZ)) : "none";
+        string? hold = store?.Value is null ? null
+            : FormattableString.Invariant($"{store.Made}:{(store.Point is { } p ? ShaperArgs.FormatCell(new(p.X, p.Y, p.Z)) : "")}");
+        bool sized = size != (state.CopySizeSaid ?? "none"), held = hold is not null && hold != state.CopyHoldSaid;
+        if (!sized && !held) return null;
         var said = new ShaperArgs();
         if (data is not null) foreach (var (key, value) in data.Items) said.Set(key, value);
-        return said.Set(ShaperProtocol.CopySizeKey, size);
+        if (sized) said.Set(ShaperProtocol.CopySizeKey, state.CopySizeSaid = size);
+        if (held) said.Set(ShaperProtocol.CopyHoldKey, state.CopyHoldSaid = hold!);
+        return said;
     }
 
     /// <summary>Whether a command's result has to reach the player's client half.</summary>

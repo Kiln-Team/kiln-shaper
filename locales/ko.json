@@ -10,6 +10,10 @@
     "leave": "나가기"
   },
   "hints": {
+    "point": {
+      "set": "지점 지정",
+      "leave": "그만두기"
+    },
     "corner1": "모서리 1",
     "corner2": "모서리 2",
     "centre": "중심",
@@ -214,6 +218,44 @@
     }
   },
   "panel": {
+    "hold": {
+      "label": "잡는 곳",
+      "side": "옆면",
+      "side_right": "오른쪽",
+      "side_far": "뒷면",
+      "side_left": "왼쪽",
+      "middle": "가운데",
+      "corner": "모서리",
+      "own": "지정점",
+      "card": "잡는 곳: {0}",
+      "what": {
+        "side": "내 쪽 옆면의 가운데",
+        "side_right": "오른쪽 옆면의 가운데",
+        "side_far": "뒤쪽 옆면의 가운데",
+        "side_left": "왼쪽 옆면의 가운데",
+        "middle": "바닥 한가운데",
+        "corner": "가장 낮은 모서리",
+        "own": "지정해 둔 점"
+      },
+      "tip": "조준한 곳에 오는 점: {0}.",
+      "press_side": "한 번 더 누르면 다음 옆면입니다.",
+      "press_next": "누르면 다음 선택으로 바뀝니다.",
+      "old_server": "서버가 오래되어 가장 낮은 모서리를 그곳에 놓습니다.",
+      "no_own": "지정점이 없습니다. 복사하거나 저장하기 전에 지정하세요.",
+      "area_same": "영역을 표시했으면 그 영역 바닥의 같은 자리에 놓입니다.",
+      "area_corner": "영역을 표시했으면 그 영역의 가장 낮은 모서리에 놓입니다.",
+      "point": "지정점",
+      "point_is_set": "지정점 있음",
+      "point_set_it": "지정하기",
+      "point_again": "다시 지정",
+      "point_clear": "지우기",
+      "point_hint": "건물에서 잡고 싶은 곳을 클릭하세요. 다음 복사, 잘라내기, 저장에 함께 담깁니다.",
+      "point_needs_area": "먼저 영역을 표시하세요.",
+      "point_click": "잡고 싶은 곳을 클릭하세요.",
+      "point_far": "표시한 영역에서 {0}칸 넘게 떨어진 곳입니다. 더 가까운 곳을 고르세요.",
+      "point_taken": "지정했습니다. 다음 복사, 잘라내기, 저장에 함께 담깁니다.",
+      "point_clear_hint": "지정점을 없앱니다."
+    },
     "tool_locked": "{0} (잠김)",
     "mode_key": "셰이퍼 모드: 월드에 영역 표시하고 바꾸기",
     "refresh": "새로고침",
@@ -481,9 +523,12 @@
       "line_up_hint": "마지막에 놓은 조각 옆을 조준하면 바로 옆에, 그 조각을 조준하면 위에 놓입니다.",
       "bring_props": "오브젝트도 함께 놓기",
       "where_copied": "복사한 자리에 다시 놓기",
-      "on_mark_button": "표시한 모서리에 놓기",
-      "on_mark_hint": "복사본의 가장 낮은 모서리를 표시한 모서리에(영역을 표시했으면 그 영역의 가장 낮은 모서리에) 맞춥니다. 확인한 뒤 {0} 키를 누르세요.",
-      "on_mark": "표시한 모서리({0})에 복사본 미리보기를 두었습니다. {1} 키로 놓습니다.",
+      "on_mark_button_side": "옆면을 표시에 놓기",
+      "on_mark_button_middle": "가운데를 표시에 놓기",
+      "on_mark_button_corner": "모서리를 표시에 놓기",
+      "on_mark_button_own": "지정점을 표시에 놓기",
+      "on_mark_hint": "표시한 곳에 놓습니다. 그곳에 오는 점: {1}. 확인한 뒤 {0} 키를 누르세요.",
+      "on_mark": "표시한 곳({0})에 복사본 미리보기를 두었습니다. 맞춘 점: {2}. {1} 키로 놓습니다.",
       "on_mark_nothing": "표시한 곳이 없습니다. 셰이퍼 지팡이로 모서리를 클릭하거나 //pos1 x y z를 입력하세요.",
       "in_a_row": "원본까지 {0}개가 한 줄로 놓입니다.",
       "upside_down": "위아래 뒤집기",
@@ -809,8 +854,8 @@
       "place_tool": "{0} 놓기",
       "place_how": "{0}을(를) 놓을 곳을 클릭하세요. {1} 키로 놓습니다.",
       "place_named": "{0}({1})",
-      "on_mark_hint": "표시한 모서리에 놓기: 가장 낮은 모서리가 그곳에(영역을 표시했으면 그 영역의 가장 낮은 모서리에) 놓입니다. 확인한 뒤 {0} 키를 누르세요.",
-      "on_mark": "표시한 모서리({1})에 {0} 미리보기를 두었습니다. {2} 키로 놓습니다.",
+      "on_mark_hint": "표시한 곳에 놓습니다. 그곳에 오는 점: {1}. 확인한 뒤 {0} 키를 누르세요.",
+      "on_mark": "표시한 곳({1})에 {0} 미리보기를 두었습니다. 맞춘 점: {3}. {2} 키로 놓습니다.",
       "pages": {
         "save": "설계도 저장"
       },
@@ -1837,7 +1882,7 @@
     },
     "copy": {
       "name": "복사",
-      "usage": "copy [props=no]"
+      "usage": "copy [props=no] [hold=x,y,z]"
     },
     "curve": {
       "name": "곡선",
@@ -1845,7 +1890,7 @@
     },
     "cut": {
       "name": "잘라내기",
-      "usage": "cut [props=no] [confirm]"
+      "usage": "cut [props=no] [hold=x,y,z] [confirm]"
     },
     "cyl": {
       "name": "원기둥",
@@ -2122,7 +2167,8 @@
     },
     "schem": {
       "name": "설계도",
-      "usage": "blueprint list|save <이름> [terrain=no] [props=no]|load <이름 또는 코드>|paste <이름>|pull <이름> [library]",
+      "usage": "blueprint list|save <이름> [terrain=no] [props=no] [hold=x,y,z]|load <이름 또는 코드>|paste <이름>|pull <이름> [library]",
+      "point_not_kept": "지형을 빼서 크기가 줄었고, 지정점이 남은 부분에서 너무 멀어 지정점 없이 저장했습니다.",
       "bad_name": "설계도에 짧은 이름을 붙이세요. 공백 대신 _를 쓰세요.",
       "bad_action": "blueprint list, save, load, paste, pull 중 하나를 고르세요.",
       "other_block_size": "이 설계도는 다른 블록 크기를 사용합니다.",
@@ -2471,6 +2517,8 @@
       "refused": "월드가 이곳에서 변경을 거부했습니다(보호 구역)."
     },
     "clipboard": {
+      "bad_hold": "잡을 지점은 숫자 세 개입니다: hold=x,y,z",
+      "point_too_far": "영역에서 너무 먼 지점입니다. 최대 {0}칸입니다. 더 가까운 곳을 고르세요.",
       "copied": "{0:N0}칸과 오브젝트 {1:N0}개를 복사했습니다.",
       "empty": "아직 복사한 것이 없습니다. 영역을 표시해 복사하거나 설계도를 놓으세요.",
       "too_big": "복사본 하나로는 너무 큽니다. 더 작은 영역을 표시하세요.",

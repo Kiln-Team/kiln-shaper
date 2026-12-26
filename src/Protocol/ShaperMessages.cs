@@ -153,8 +153,11 @@ public enum ServerCan : uint
     NumberedBrushes = 4,
     /// <summary>It says where the ground meets a marked area (<see cref="AreaGroundData.Op"/>).</summary>
     AreaGround = 8,
+    /// <summary>It keeps a point the player chose to hold a copy or Blueprint by (<c>hold=x,y,z</c>,
+    /// <see cref="ShaperProtocol.CopyHoldKey"/>).</summary>
+    HoldPoint = 16,
     /// <summary>All this version makes.</summary>
-    All = AimedShapes | FollowsGround | NumberedBrushes | AreaGround,
+    All = AimedShapes | FollowsGround | NumberedBrushes | AreaGround | HoldPoint,
 }
 
 /// <summary>Server to client: what this player may do. Sent after <see cref="ShaperHello"/> and whenever the

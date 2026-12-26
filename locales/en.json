@@ -17,6 +17,11 @@
   },
   "hints": {
     // the hint row at the bottom of the screen in Shaper mode; the key names before them (Tab, G, Esc, 1–8) are not texts
+    "point": {
+      // the two mouse buttons while a point to hold a copy by is being chosen
+      "set": "Set the point",
+      "leave": "Leave it"
+    },
     "corner1": "Corner 1",
     "corner2": "Corner 2",
     // a sphere's two clicks: its centre and a point on its edge
@@ -256,6 +261,44 @@
     }
   },
   "panel": {
+    "hold": {
+      "label": "Hold it by",
+      "side": "Side",
+      "side_right": "Right side",
+      "side_far": "Far side",
+      "side_left": "Left side",
+      "middle": "Middle",
+      "corner": "Corner",
+      "own": "Own point",
+      "card": "Hold it by: {0}",
+      "what": {
+        "side": "the middle of the side toward you",
+        "side_right": "the middle of the side on your right",
+        "side_far": "the middle of the far side",
+        "side_left": "the middle of the side on your left",
+        "middle": "the middle of its floor",
+        "corner": "its lowest corner",
+        "own": "the point chosen on it"
+      },
+      "tip": "Goes where you point: {0}.",
+      "press_side": "Press again for the next side.",
+      "press_next": "Press for the next choice.",
+      "old_server": "This server is older: it puts the lowest corner there.",
+      "no_own": "No point is chosen on this one. Choose one before you copy or save it.",
+      "area_same": "On a marked area it goes to the same spot of the area's floor.",
+      "area_corner": "On a marked area it goes to the area's lowest corner.",
+      "point": "Own point",
+      "point_is_set": "Own point set",
+      "point_set_it": "Choose it",
+      "point_again": "Choose again",
+      "point_clear": "Clear",
+      "point_hint": "Click the spot on the build you want to hold it by. The next copy, cut or save takes it along.",
+      "point_needs_area": "Mark an area first.",
+      "point_click": "Click the spot you want to hold it by.",
+      "point_far": "That spot is more than {0} cells from the marked area. Pick a nearer one.",
+      "point_taken": "Point set. The next copy, cut or save takes it along.",
+      "point_clear_hint": "Forget the point."
+    },
     "tool_locked": "{0} (locked)",
     // the mode key's name in the game's key bindings
     "mode_key": "Shaper mode: mark and shape the world",
@@ -569,11 +612,14 @@
       "bring_props": "Bring its objects along",
       "where_copied": "Back where it was copied",
       // a button on the Paste page
-      "on_mark_button": "Put it on the marked corner",
-      // {0} the key that places it. The button's tip
-      "on_mark_hint": "The lowest corner of your copy goes on the marked corner (a marked area: on its lowest corner). Then look, and press {0}.",
-      // {0} the cell ("10, 4, -3"), {1} the key that places it
-      "on_mark": "Your copy is set down on the marked corner, at {0}. {1} places it.",
+      "on_mark_button_side": "Put its side on the mark",
+      "on_mark_button_middle": "Put its middle on the mark",
+      "on_mark_button_corner": "Put its corner on the mark",
+      "on_mark_button_own": "Put its point on the mark",
+      // {0} the key that places it, {1} the point ("the middle of its floor"). The button's tip
+      "on_mark_hint": "Put it on the mark: {1} goes there. Then look, and press {0}.",
+      // {0} the cell ("10, 4, -3"), {1} the key that places it, {2} the point
+      "on_mark": "Your copy is set down: {2} is on the mark, at {0}. {1} places it.",
       // why the button is greyed out
       "on_mark_nothing": "Nothing is marked yet: click the corner with the Shaper Wand, or type //pos1 x y z.",
       "in_a_row": "{0} in a row, with the original.",
@@ -975,10 +1021,10 @@
       "place_how": "Click where {0} goes. {1} places it.",
       // {0} the blueprint's name, {1} its size ("24 × 14 × 18 cells"); goes into place_how
       "place_named": "{0} ({1})",
-      // the tip of the small button beside Place it; {0} the key that places it
-      "on_mark_hint": "Put it on the marked corner: its lowest corner goes there (a marked area: on its lowest corner). Then look, and press {0}.",
-      // {0} the blueprint's name, {1} the cell ("10, 4, -3"), {2} the key that places it
-      "on_mark": "{0} is set down on the marked corner, at {1}. {2} places it.",
+      // the tip of the small button beside Place it; {0} the key that places it, {1} the point
+      "on_mark_hint": "Put it on the mark: {1} goes there. Then look, and press {0}.",
+      // {0} the blueprint's name, {1} the cell ("10, 4, -3"), {2} the key that places it, {3} the point
+      "on_mark": "{0} is set down: {3} is on the mark, at {1}. {2} places it.",
       "pages": {
         "save": "Save Blueprint"
       },
@@ -2230,7 +2276,7 @@
     },
     "copy": {
       "name": "Copy",
-      "usage": "copy [props=no]"
+      "usage": "copy [props=no] [hold=x,y,z]"
     },
     "curve": {
       "name": "Curve",
@@ -2238,7 +2284,7 @@
     },
     "cut": {
       "name": "Cut",
-      "usage": "cut [props=no] [confirm]"
+      "usage": "cut [props=no] [hold=x,y,z] [confirm]"
     },
     "cyl": {
       "name": "Cylinder",
@@ -2547,7 +2593,8 @@
     },
     "schem": {
       "name": "Blueprint",
-      "usage": "blueprint list|save <name> [terrain=no] [props=no]|load <name or code>|paste <name>|pull <name> [library]",
+      "usage": "blueprint list|save <name> [terrain=no] [props=no] [hold=x,y,z]|load <name or code>|paste <name>|pull <name> [library]",
+      "point_not_kept": "Leaving the terrain out made it smaller, and its point was too far from what is left, so it was saved without one.",
       // _ is typed as is
       "bad_name": "Give the blueprint a short name, with _ for spaces.",
       // the words after "blueprint" are typed as they are
@@ -2989,6 +3036,8 @@
       "refused": "The world refused the change here (a protected area)."
     },
     "clipboard": {
+      "bad_hold": "The point to hold it by is three numbers: hold=x,y,z",
+      "point_too_far": "That point is too far from the area: at most {0} cells. Pick a nearer one.",
       // {0} cells, {1} objects
       "copied": "Copied {0:N0} cells and {1:N0} objects.",
       "empty": "Nothing copied yet. Mark an area and copy it, or place a blueprint.",

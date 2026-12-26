@@ -187,6 +187,7 @@ internal sealed class AimDrawer(GroundRings? ground = null)
         // A line's far end moves across its near one: a gliding box would turn inside out.
         var (from, to) = glide && shape.Figure != AimFigure.Line ? aimedGhost.Update(min, max, f.Now, TargetLook.AimedFollowTauMs) : (min, max);
         Figure(w, g, shape, cell, box, from, to, colour);
+        if (shape.PointAt(box) is { } held) HoldPoint(w, g, held);
         // The grid cells it will really take: crisp corner brackets on the snapped box, the ghost glides into them.
         if (shape.Copy is not null) CopyBrackets(w, min, max, colour);
         else if (shape.Figure != AimFigure.Line) Brackets(w, min, max, shape.Figure is AimFigure.Box or AimFigure.Walls ? colour : TargetLook.Fade(colour, TargetLook.FigureBracket));
@@ -365,6 +366,14 @@ internal sealed class AimDrawer(GroundRings? ground = null)
         double Length(double side) => Math.Max(least, Math.Min(side * TargetLook.CopyBracketShare, TargetLook.CopyBracketMaxMetres));
         if (Math.Max(x, Math.Max(y, z)) < TargetLook.CopyBigMetres) Brackets(w, min, max, least, least, least, colour, TargetLook.BracketLine * weight);
         else Brackets(w, min, max, Length(x), Length(y), Length(z), colour, TargetLook.CopyBracketLine * weight, TargetLook.CopyCornerDot * weight);
+    }
+
+    /// <summary>The cell a copy or blueprint is held by, or the one chosen for it: a ring round it and a diamond in it.</summary>
+    internal static void HoldPoint(WorldCanvas w, ShaperGrid g, CellPos cell)
+    {
+        var at = g.CenterOf(cell);
+        w.Circle(at, g.CellSize * .6, TargetLook.Cream, TargetLook.HoldRing, 24);
+        w.Marker(at, TargetLook.Gold, TargetLook.HoldDot, MarkerShape.Diamond);
     }
 
     /// <summary>The box of a copy or blueprint that was set down.</summary>

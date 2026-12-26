@@ -243,6 +243,21 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
     }
 
     /// <inheritdoc/>
+    public KilnShaper.Preview.HoldBy HoldBy
+    {
+        get
+        {
+            var saved = KilnShaper.Preview.HoldChoice.Parse(settings.Value.HoldBy);
+            int pick = Volatile.Read(ref holdPick);
+            if (pick < 0) return saved;
+            if (pick == (int)saved) Interlocked.CompareExchange(ref holdPick, -1, pick); // never a newer pick
+            return (KilnShaper.Preview.HoldBy)pick;
+        }
+        set => Volatile.Write(ref holdPick, (int)value);
+    }
+    private int holdPick = -1; // "Hold it by" as just chosen, until the settings file says the same
+
+    /// <inheritdoc/>
     public bool LineInFront
     {
         get => lineInFront is var set and >= 0 ? set == 1 : settings.Value.SnapToFace;
@@ -273,6 +288,9 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
     /// <inheritdoc/>
     public CellBox? Copy => copy?.Size;
     private volatile CopySize? copy;
+    /// <inheritdoc/>
+    public CopyHold? CopyHold => copyHold;
+    private volatile CopyHold? copyHold;
     private sealed record CopySize(CellBox Size);
 
     /// <inheritdoc/>
@@ -406,6 +424,7 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
             if (previewRequests.Count >= MaxPreviewRequests) previewRequests.Clear();
             previewRequests.Add(id);
         }
+        if (panel is { } holder) args = holder.WithHoldPoint(op, args, selection ?? this.selection.Selection);
         transport.Request(new ShaperRequest(id, op, selection, args ?? new ShaperArgs(), flags, seed));
         return id;
     }
@@ -796,6 +815,7 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
         markedRow = null;
         areaGround.Reset();
         copy = null;
+        copyHold = null;
         temporarySet = false;
         previews.Clear();
         // What the last world still owed an answer, and a preview Enter would have sent to the next world.
@@ -884,6 +904,7 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
         // First: what follows may build the paste's preview again, at the copy's new size.
         if (r.Data.Has(ShaperProtocol.CopySizeKey))
             copy = r.Data.GetCell(ShaperProtocol.CopySizeKey) is { X: > 0, Y: > 0, Z: > 0 } cells ? new(new(0, 0, 0, cells.X, cells.Y, cells.Z)) : null;
+        if (r.Data.Get(ShaperProtocol.CopyHoldKey) is { } held) copyHold = CopyHold.Parse(held);
         r = AnywayWords.Local(AnswerNames.Local(r, ItemName));
         if (terrainSample.HandleResult(r))
         {

@@ -75,6 +75,14 @@ public interface IShaperSession
     /// <summary>The size of the player's copy, as a box at 0,0,0. Null: no copy, or a server that doesn't say. Any thread.</summary>
     Kiln.CellBox? Copy => null;
 
+    /// <summary>Which copy that is, and the point the player chose on the build to hold it by. Null where the server doesn't say
+    /// (nothing copied, an older server). Any thread.</summary>
+    CopyHold? CopyHold => null;
+
+    /// <summary>"Hold it by": <see cref="ShaperClientSettings.HoldBy"/>, and what the player just chose before that is saved. Never
+    /// <see cref="KilnShaper.Preview.HoldBy.Own"/>. Any thread.</summary>
+    KilnShaper.Preview.HoldBy HoldBy { get => KilnShaper.Preview.HoldBy.Side; set { } }
+
     /// <summary>The row of cells the player marked the area at: it stays when the wheel makes the area reach deeper. Null: no area. Any
     /// thread.</summary>
     int? MarkedRow => null;
@@ -103,4 +111,18 @@ public interface IShaperSession
 
     /// <summary>A preview finished arriving.</summary>
     event Action<ShaperPreview>? Preview;
+}
+
+/// <summary>The player's copy as the server counts them (a turned or mirrored one is the same), and the point they chose on the
+/// build, counted from the copy's low corner; null: none.</summary>
+public sealed record CopyHold(long Made, Kiln.CellPos? Point)
+{
+    /// <summary>The server's word (<see cref="Protocol.ShaperProtocol.CopyHoldKey"/>); null when it can't be read.</summary>
+    internal static CopyHold? Parse(string word)
+    {
+        int at = word.IndexOf(':');
+        if (at < 0 || !long.TryParse(word.AsSpan(0, at), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long made))
+            return null;
+        return new(made, Protocol.ShaperArgs.TryParseCell(word[(at + 1)..], out var point) ? point : null);
+    }
 }

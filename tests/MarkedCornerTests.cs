@@ -11,8 +11,8 @@ using Xunit;
 
 namespace KilnShaper.Tests;
 
-/// <summary>"Put it on the marked corner": a copy or blueprint is set down with its lowest corner on the mark, then looked at and
-/// made with Enter.</summary>
+/// <summary>A copy or blueprint held by its lowest corner ("Corner") is set down with that corner on the mark, then looked at and
+/// made with Enter. The other points are in <see cref="HoldPointTests"/>.</summary>
 public sealed class MarkedCornerTests : IDisposable
 {
     private readonly string root = Path.Combine(AppContext.BaseDirectory, "marked-corner-" + Guid.NewGuid().ToString("N"));
@@ -46,6 +46,7 @@ public sealed class MarkedCornerTests : IDisposable
         {
             Session = session ?? new() { Copy = copy, LineUpPieces = lineUp };
             Session.Copy = copy;
+            Session.HoldBy = HoldBy.Corner;
             Session.Selection = marked ?? One(Corner);
             Panel = new(Session)
             {
@@ -224,7 +225,7 @@ public sealed class MarkedCornerTests : IDisposable
         Assert.NotEqual(Corner, there);
         rig.Answer();
         rig.Turned(new(0, 0, 0, 6, 8, 10));
-        // held by the middle of its near side, as any clicked piece is, not on the old mark
+        // where it was clicked, not on the old mark
         Assert.NotEqual(Corner, rig.SentAt);
         Assert.InRange(rig.SentAt.X, 390, 400);
     }

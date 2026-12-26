@@ -107,7 +107,7 @@ public sealed class BlueprintCardLayoutTests
         }
         // Even at intermediate heights where the browser fits without scrolling, 4 actions must not shrink the detail pane.
         foreach (float ts in new[] { 1f, 1.4f })
-        foreach (float left in new[] { 200f * scale, 240f * scale, 260f * scale, 300f * scale })
+        foreach (float left in new[] { 200f * scale, 240f * scale, 260f * scale, 320f * scale })
         {
             var detail = new BlueprintDetailLayout(Card(w, left, scale, ts).Detail, scale, 4, ts, fit: true);
             Assert.Equal(scale, detail.Unit, 3);
@@ -132,6 +132,30 @@ public sealed class BlueprintCardLayoutTests
         while (Height(fits - 1) == fits - 1) fits--;
         Assert.InRange(fits, 200, scrolls - 1);           // words alone need less than words with pictures
         Assert.Equal(scrolls, Height(fits - 2));
+    }
+
+    /// <summary>"Hold it by" stands beside "Place it": the chosen blueprint takes no more height for it, so its picture stays.</summary>
+    [Fact]
+    public void Hold_it_by_takes_no_row_of_its_own_beside_Place_it()
+    {
+        const float u = 2 / 3f;
+        foreach (float ts in new[] { 1f, 1.4f })
+        foreach (int actions in new[] { 2, 3, 4 })
+        {
+            var area = new ShaperRect(0, 0, 360 * u, 340 * u);
+            var layout = new BlueprintDetailLayout(area, u, actions, ts, fit: true, mark: true);
+            // where the buttons end without it, as they would for a blueprint that has only those
+            float without = 66 * ts + (actions > 2 ? 2 : actions) * 40 * ts + (2 * 31 - 6 * ts);
+            Assert.Equal(without, BlueprintDetailLayout.WordUnits(actions, area.Width, u, ts, fit: true), 3);
+            Assert.Equal((layout.Action(0).Y, layout.Action(0).Height), (layout.Hold.Y, layout.Hold.Height));
+            Assert.True(layout.Hold.X > layout.OnMark.Right && layout.Hold.Right <= area.Right + .01f);
+            var others = Enumerable.Range(1, actions - 1).Select(layout.Action).ToArray();
+            Assert.All(others, b => Assert.True(b.Y >= layout.Hold.Bottom && b.Bottom <= layout.Fit.Y + .01f && b.Right <= area.Right + .01f));
+            for (int i = 1; i < others.Length; i++) Assert.True(others[i].X >= others[i - 1].Right);
+        }
+        // a pane too narrow for two beside each other gives it a row under the buttons
+        var narrow = new BlueprintDetailLayout(new ShaperRect(0, 0, 250, 500), 1, 4, fit: true);
+        Assert.True(narrow.Hold.Y >= narrow.Action(3).Bottom && narrow.Fit.Y >= narrow.Hold.Bottom);
     }
 
     /// <summary>The card's own words are whole in both languages at 100 % and 140 %, on the smallest and the biggest screens:
@@ -179,6 +203,15 @@ public sealed class BlueprintCardLayoutTests
                                 var greyed = text.Action(i, plain, ShaperLocale.Get("panel.blueprints.unavailable", plain));
                                 Assert.False(greyed.Cut, $"{where}: {plain} (greyed out)");
                                 Assert.True(greyed.Lines.Count * greyed.Size * BlueprintText.LineEm * u <= text.Layout.Action(i).Height, where);
+                            }
+                        // "Hold it by" says each of its choices whole, where it shows (a blueprint that can be placed)
+                        if (count == 3)
+                            foreach (string choice in new[] { "side", "side_right", "side_far", "side_left", "middle", "corner", "own" })
+                            {
+                                string says = ShaperLocale.Get("panel.hold.card", ShaperLocale.Get("panel.hold." + choice));
+                                var beside = split.Fitted(split.Layout.Hold, says);
+                                Assert.False(beside.Cut, $"{where}: {says}");
+                                Assert.True(beside.Lines.Count * beside.Size * BlueprintText.LineEm * u <= split.Layout.Hold.Height + .5f, $"{where}: {says} is too tall");
                             }
                         // where the picture can spare the room, what is known about the blueprint is whole too, and never over the picture
                         if (text.Layout.Picture.Height < 48 * text.Layout.Grow * text.Layout.Unit + text.Layout.MetadataStep) continue;

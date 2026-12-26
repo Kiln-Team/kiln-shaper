@@ -60,8 +60,8 @@ public sealed partial class ShaperPanel
     private BlueprintVersionConflict? blueprintConflict;
     private enum PlaceStep { None, Importing, Loading }
     private PlaceStep placeStep;
-    private string? placeCode, placeName, placeSize, placedName;
-    private CellPos? placeMark; // the corner the Place under way goes on ("Put it on the marked corner")
+    private string? placeCode, placeName, placeSize, placedName, placeKey;
+    private (CellPos Corner, CellBox? Area)? placeMark; // the mark the Place under way goes on (the small button beside "Place it")
     private int placeLoadsBefore, pendingImportGeneration;
     private Task? placeTask, refreshAfter;
     private Task<(BlueprintImportResult Result, Dictionary<string, BlueprintLocalFileInfo?>? Files)>? pendingImportTask;
@@ -754,7 +754,7 @@ public sealed partial class ShaperPanel
                             : ShaperLocale.Get("panel.blueprints.why.not_ready");
                         return false;
                     }
-                    placeName = conflict.Local.Name; placeSize = BlueprintBrowser.SizeText(conflict.Local.Size);
+                    placeName = conflict.Local.Name; placeSize = BlueprintBrowser.SizeText(conflict.Local.Size); placeKey = conflict.Card.Key;
                     placeLoadsBefore = (actions as SharePanelActions)?.LoadsDone ?? 0;
                     actions.Load(conflict.Local);
                     placeTask = (actions as SharePanelActions)?.Completion ?? Task.CompletedTask;
@@ -807,7 +807,7 @@ public sealed partial class ShaperPanel
         pendingImportRemote = remote;
         pendingImportForPlace = forPlace; pendingImportByCode = false;
         placeCode = canonicalCode;
-        placeName = card.Name; placeSize = card.Size;
+        placeName = card.Name; placeSize = card.Size; placeKey = card.Key;
         // no earlier Place's finished load may stand in for this one: its old local copy would be placed instead
         if (forPlace) { placeStep = PlaceStep.Importing; placeTask = null; }
         pendingImportTask = Task.Run<(BlueprintImportResult Result, Dictionary<string, BlueprintLocalFileInfo?>? Files)>(async () =>
@@ -990,10 +990,12 @@ public sealed partial class ShaperPanel
         // what is in hand now: its name and how big it is
         string held = placeSize is { } size && size != ShaperLocale.Get("panel.blueprints.size_unknown") ? ShaperLocale.Get("panel.blueprints.place_named", name, size) : name;
         Message = ShaperLocale.Get("panel.blueprints.place_how", held, ShaperLocale.Key("confirm"));
+        if (close) TakeCardPick(placeKey);
         if (close && placeMark is { } mark && armedTool is PanelTool tool)
         {
             placeMark = null;
-            tool.PutOnCorner(mark, ShaperLocale.Get("panel.blueprints.on_mark", name, Operations.ShaperText.Cell(mark), ShaperLocale.Key("confirm")));
+            tool.PutOnMark(mark.Corner, mark.Area, cell => ShaperLocale.Get("panel.blueprints.on_mark", name, Operations.ShaperText.Cell(cell),
+                ShaperLocale.Key("confirm"), HoldPoint(HeldBy, HeldBy == KilnShaper.Preview.HoldBy.Side ? HoldSide : 0)));
         }
     }
 
@@ -1372,6 +1374,7 @@ public sealed partial class ShaperPanel
         if (placeable) DrawOnMark(ui, k, layout, card, actions);
         if (ground)
         {
+            DrawCardHold(ui, k, words, card);
             using var look = CardRows.Begin(ui, k);
             PanelLayout.MoveTo(k, layout.Fit.X, layout.Fit.Y);
             bool fit = siteFit;
@@ -1423,6 +1426,29 @@ public sealed partial class ShaperPanel
         else DrawBlueprintPicture(ui, k, card, layout.Picture, placeholderNote: true);
     }
 
+    /// <summary>"Hold it by" of a Blueprint that can be placed: one button that steps through the choices.</summary>
+    private void DrawCardHold(UiDraw ui, UiKit k, BlueprintDetailText words, BlueprintCard card)
+    {
+        var layout = words.Layout;
+        var b = layout.Hold;
+        var by = CardHold(card);
+        int side = by == KilnShaper.Preview.HoldBy.Side ? HoldSide : 0;
+        bool old = !AimsShapes;
+        var tile = FeelDraw.Tile(k, "##blueprint.hold" + card.Key, b.X, b.Y, b.Right, b.Bottom, false, old, Clock());
+        var label = words.Fitted(b, ShaperLocale.Get("panel.hold.card", HoldWord(by, side)));
+        float high = label.Lines.Count * k.LineHeight(GameTextStyle.UiControl, label.Size);
+        BlueprintTexts.Draw(k, label, tile.X0 + 10 * layout.Unit, tile.Y0 + (tile.Height - high) / 2, GameTextStyle.UiControl,
+            tile.Cream ? UiToken.FocusInk : old ? UiToken.Muted : UiToken.Ink);
+        FeelDraw.TileFront(k, tile);
+        if (tile.Item.Hovered || tile.Item.Focused)
+        {
+            string tip = HoldStepTip(by, side);
+            k.Tip(b.X, b.Bottom + k.U(2), tip, layout.Area.Right);
+            if (tile.Item.Hovered) Hint(tip);
+        }
+        if (tile.Clicked && !old) StepHold(card);
+    }
+
     private string? BlueprintActionUnavailable(BlueprintAction action, BlueprintCard card, ISchematicPanelActions? actions) => action switch
     {
         BlueprintAction.Place when placeStep != PlaceStep.None || blueprintLoadId != 0 || pendingImportTask is not null || deletingBlueprints > 0 => ShaperLocale.Get("panel.blueprints.why.loading"),
@@ -1470,7 +1496,8 @@ public sealed partial class ShaperPanel
         }
     }
 
-    private void RunBlueprintAction(BlueprintAction action, BlueprintCard card, ISchematicPanelActions? actions, CellPos? mark = null)
+    private void RunBlueprintAction(BlueprintAction action, BlueprintCard card, ISchematicPanelActions? actions,
+        (CellPos Corner, CellBox? Area)? mark = null)
     {
         if (BlueprintActionUnavailable(action, card, actions) is { } why) { blueprintStatus = why; return; }
         blueprintStatus = "";
@@ -1488,7 +1515,7 @@ public sealed partial class ShaperPanel
         switch (action)
         {
             case BlueprintAction.Place:
-                placeName = card.Name; placeSize = card.Size; placeMark = mark;
+                placeName = card.Name; placeSize = card.Size; placeMark = mark; placeKey = card.Key;
                 placeLoadsBefore = share?.LoadsDone ?? 0;
                 if (card.Source == BlueprintSource.ThisPc && card.Local is { } local && actions is not null)
                 { actions.Load(local); placeTask = share?.Completion ?? Task.CompletedTask; placeStep = PlaceStep.Loading; }

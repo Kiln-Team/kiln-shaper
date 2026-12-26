@@ -39,6 +39,9 @@ public sealed record ShaperMetadata
     /// its air clears only those. Kept as text here: a header is read often, the shape only when the cells are. Null: the
     /// whole box.</summary>
     public string? Included { get; init; }
+    /// <summary>The player chose the point the file's anchor names, to hold the building by. False: the anchor is where they
+    /// stood when they copied it, and the key is left out.</summary>
+    public bool HoldPoint { get; init; }
 }
 
 /// <summary>The shape of a building that isn't its whole box (a sphere, a curve, one without its terrain): one bit per cell in
@@ -112,6 +115,7 @@ public static class SchematicHeaders
         Set(shaper, "propScales", metadata.PropScales is not { Count: > 0 } scales ? null : new JsonObject(scales.OrderBy(p => p.Key)
             .Select(p => KeyValuePair.Create(p.Key.ToString(CultureInfo.InvariantCulture), (JsonNode?)JsonValue.Create(p.Value)))));
         Set(shaper, "included", metadata.Included is null ? null : JsonValue.Create(metadata.Included));
+        Set(shaper, "holdPoint", metadata.HoldPoint ? JsonValue.Create(true) : null);
         if (root["shaper"] is null) root["shaper"] = shaper;
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(root);
         if (json.Length > MaxHeaderBytes) throw TextErrors.Argument(TextRef.Of("errors.blueprint.header_too_large"), "The blueprint header is too large.");
@@ -228,6 +232,8 @@ public static class SchematicHeaders
             ThumbnailPng = shaper["thumbnailPng"] is null ? null : Convert.FromBase64String((string)shaper["thumbnailPng"]!),
             PropScales = shaper["propScales"] is null ? null : ReadScales(shaper["propScales"]!.AsObject()),
             Included = (string?)shaper["included"],
+            // anything but a plain true: the building is held as any other, and still opens
+            HoldPoint = shaper["holdPoint"] is JsonValue hold && hold.TryGetValue(out bool chosen) && chosen,
         };
         ValidateMetadata(result, propCount);
         return result;

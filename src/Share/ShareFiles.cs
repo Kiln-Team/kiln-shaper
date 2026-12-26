@@ -311,9 +311,12 @@ public static class ShareExports
             throw TextErrors.InvalidData(TextRef.Of("share.files.anchor"), "The blueprint anchor is invalid.", ex);
         }
         string author = !string.IsNullOrEmpty(schematic.Author) ? schematic.Author : header.Shaper?.Author ?? "";
+        var size = clipboard.Bounds;
+        bool chosen = header.Shaper?.HoldPoint == true &&
+            ClipboardArgs.PointInReach(-(long)offset.X, -(long)offset.Y, -(long)offset.Z, size.SizeX, size.SizeY, size.SizeZ);
         return SchemOperation.BuildSchematicBytes(clipboard, schematic.Name ?? "", author,
             schematic.CellSize, offset, schematic.Description, header.Shaper?.Tags, header.Shaper?.Created,
-            propNames, preserveItemIds: true);
+            propNames, preserveItemIds: true, holdPoint: chosen);
     }
 
     public static StructureExportResult Export(string directory, byte[] bytes, StructureExportRule rule)

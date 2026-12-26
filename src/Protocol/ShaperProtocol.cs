@@ -72,6 +72,11 @@ public static class ShaperProtocol
     /// Paste is as big. A client that doesn't know the key leaves it.</summary>
     public const string CopySizeKey = "clipboard.size";
 
+    /// <summary>In any answer's data, once after the copy or its chosen point changed: "n:x,y,z", n counting the copies taken
+    /// or loaded (a turned one keeps it) and the point counted from the copy's low corner; "n:" without a point. A client that
+    /// doesn't know the key leaves it.</summary>
+    public const string CopyHoldKey = "clipboard.hold";
+
     /// <summary>In the answer to an admin whose change something protected stopped, when that very change goes through with
     /// <see cref="RequestFlags.IncludeProtected"/>. For an undo or a redo it is the change that was stopped (its history id), for
     /// an object tool 1. A server that can't do it never sends it, so the panel offers only what works.</summary>

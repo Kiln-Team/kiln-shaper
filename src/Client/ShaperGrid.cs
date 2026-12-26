@@ -387,6 +387,10 @@ public sealed class ShaperClientSettings
     [Comment("Put the next copy or blueprint right beside or on top of the one you placed last.")]
     public bool LineUpPieces { get; set; }
 
+    /// <summary>"Hold it by" on the Copy &amp; paste and Blueprints cards (<see cref="KilnShaper.Preview.HoldChoice.Word"/>).</summary>
+    [Comment("The point you hold a copy or blueprint by: side (the middle of the side toward you), middle (of the floor) or corner (the lowest one).")]
+    public string HoldBy { get; set; } = "side";
+
     /// <summary>Show the outlines of the walls nearby all the time, not only with the Props tool (the Settings and Props cards'
     /// "Always show wall outlines").</summary>
     [Comment("Always show the outlines of the walls near you, not only while you use the Props tool.")]

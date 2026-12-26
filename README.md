@@ -433,12 +433,23 @@ beside it and the next one goes right next to it, at the same height and without
 on top. Point farther away to place freely. After an undo, the piece before it counts. Blueprints that should fit together
 need **Include terrain** on when you save them: without it, a Blueprint is cut down to its building.
 
+**Hold it by.** On the Paste page and beside a Blueprint, choose which spot of your build goes where you point: **Side**,
+the middle of the side toward you (press it again for the side on your right, the far side and the one on your left),
+**Middle** of its floor, its lowest **Corner**, or its **Own point**. Beside a Blueprint, and on the Paste page where a
+small screen with large text has no room for four buttons, it is one button that steps through them. A small mark in the
+world shows the spot, and <kbd>R</kbd> and <kbd>M</kbd> turn and mirror the build round it. To give a build a point of
+its own, mark its area, press **Choose it** beside **Own point** on the Copy page (or under **Save Blueprint**) and click
+the spot; the next Copy, Cut or Save Blueprint takes it along. A copy or Blueprint with a point of its own is held by it
+until you pick something else for it.
+
 **An exact spot.** `//sel`, `//shift`, `//expand` and `//contract` also say where the marked area starts, as `at=x,y,z`.
 Type that after `//paste`, and the lowest corner of your copy goes exactly there. `at=` counts cells, two to a metre; for a
-place in metres, from a map for example, type `x= y= z=` instead. `//pos1` and `//pos2` take both too. Without typing: mark the corner and
-press **Put it on the marked corner** on the Paste page, and the preview stands with its lowest corner on it (on the
-lowest corner of a marked area). It stays there while you turn or lift it, so you can look from anywhere and press
-<kbd>Enter</kbd>.
+place in metres, from a map for example, type `x= y= z=` instead. `//pos1` and `//pos2` take both too. Without typing: mark the spot and
+press **Put its side on the mark** (or its middle, corner or point, as you hold it) on the Paste page, and the preview
+stands with that spot on the mark. Before 1.15.0 it was always the lowest corner; choose **Corner** for that. On a marked
+area, Side and Middle go to the same spot of the area's floor, Corner and Own point to its lowest corner. It stays there
+while you turn or lift it, so you can look from anywhere and press <kbd>Enter</kbd>. A copy taken with `hold=x,y,z`, or
+with a point you chose, needs no mark for this: a bare `//paste` puts that point where you stand.
 
 **It replaces** on the card says what a paste may overwrite: **What it touches**, **Its whole box** or **Nothing**.
 Every object keeps its spot, turn and size. An object belongs to the area when the point it stands on is inside; if a
@@ -454,10 +465,12 @@ the card says why it can't go somewhere. All of it: [Site placement](docs/SITE-P
 **Save:** choose **Save Blueprint** in Blueprints or Copy & paste, give it a name, take the **Marked area** or **Your
 copy**, and switch **Include terrain** or **Include objects** off if you don't want them. If you already have a
 Blueprint of that name, it asks before it replaces it. `//bp save <name>` saves a copy on the server. It doesn't ask: it
-replaces your copy of the same name there and says "replaced".
+replaces your copy of the same name there and says "replaced". A point you chose on the marked area is saved with the
+Blueprint, **Your copy** keeps its own, and it goes along when you share it.
 
-**Place:** **Place it** puts one in your hand, like your copy. The small button beside it sets it down on the marked
-corner, as **Put it on the marked corner** does for a copy: the way to place a big build piece by piece at exact spots.
+**Place:** **Place it** puts one in your hand, like your copy, held as **Hold it by** says. The small button beside it
+puts that spot on the mark, as the mark button on the Paste page does for a copy: the way to place a big build piece by
+piece at exact spots.
 Admins look after the server's library, and every builder can place what is in it.
 
 **Delete:** under **On this PC**, **Delete** removes the Blueprint's file from your PC, and the copy the server made of it
@@ -491,8 +504,8 @@ A mix gives weights: `stone:3,dirt:1`. **Masks** pick which cells change: `mask=
 | **Ground** | `//smooth [strength 0.01-1] [fragments=yes]` · `//flatten [height]` · `//raise [cells] [material=]` · `//lower [cells]` · `//path <material or mix> [width=] [depth=] [clear=]` (along your Curve) |
 | **Water** | `//set water` (your area) · `//replace <from material> water` · `//fill water [radius] [depth]` (the hole around you) · `//drain [radius]` (your area, or a circle around you). `//set air` leaves water alone |
 | **Brushes** | `//brush [new] <add\|dig\|smooth\|paint\|flatten\|replace> <size> [strength 0-1] [material] [from=<material>] [edge=firm\|fading\|soft]` (the size is the radius in cells; it sets up the Shaper Brush you hold, `new` gives you another) |
-| **Copy** | `//copy [props=no]` · `//cut [props=no] [confirm]` · `//paste [merge=yes] [air=yes] [props=no] [site=yes] [at=x,y,z in cells or x= y= z= in metres] [dx= dy= dz=]` · `//site` ([its own page](docs/SITE-PLACEMENT.md#commands)) · `//rotate <90\|180\|270>` · `//flip [east-west\|north-south\|up-down]` · `//stack <count> [direction] [props=no]` · `//move <cells> [direction] [props=no] [confirm]` |
-| **Blueprints** | `//bp list` · `//bp save <name> [terrain=no] [props=no]` · `//bp load <name>` · `//bp paste <name>` · `//bp pull <name> [library]` (copy to your PC) · `/sh share.library list\|save\|delete\|pull <name> [confirm]` (the server's library). `//blueprint` and `//schem` work too |
+| **Copy** | `//copy [props=no] [hold=x,y,z]` · `//cut [props=no] [hold=x,y,z] [confirm]` · `//paste [merge=yes] [air=yes] [props=no] [site=yes] [at=x,y,z in cells or x= y= z= in metres] [dx= dy= dz=]` · `//site` ([its own page](docs/SITE-PLACEMENT.md#commands)) · `//rotate <90\|180\|270>` · `//flip [east-west\|north-south\|up-down]` · `//stack <count> [direction] [props=no]` · `//move <cells> [direction] [props=no] [confirm]` |
+| **Blueprints** | `//bp list` · `//bp save <name> [terrain=no] [props=no] [hold=x,y,z]` · `//bp load <name>` · `//bp paste <name>` · `//bp pull <name> [library]` (copy to your PC) · `/sh share.library list\|save\|delete\|pull <name> [confirm]` (the server's library). `//blueprint` and `//schem` work too |
 | **Props** | `//prop-place` · `//prop-move`, `//prop-rotate`, `//prop-delete [confirm]` · `//prop-duplicate` · `//props-select` · `//props-walls`. The Props card is the easy way |
 | **Zones** | `//zone action=set\|edit\|remove key=<name> source=selection\|altar noBuilding=on noTerraforming=on noGlider=on noRespawn=on visitorsOnly=on groups=<a;b>` · `//altar uncounted=on hidden=on noTeleport=on` (aim at a Flame Altar). Add `confirm` to apply |
 | **History** | `//undo [steps]` · `//redo [steps]` · `//history [offset=<n>]` · `/sh cancel` (stop a running change) |

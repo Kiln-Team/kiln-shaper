@@ -33,7 +33,8 @@ internal static class BlueprintThumbnails
             // and a crisp placeholder, rather than changing the protocol or silently truncating the image.
             var result = png.Length <= ShareTransferPages.PageBytes ? ShareTransferPages.Encode(new(0, png)) : new ShaperArgs();
             return result.Set("sizeX", header.Size.X).Set("sizeY", header.Size.Y).Set("sizeZ", header.Size.Z)
-                .Set("props", header.PropCount).Set("bytes", bytes.Length).Set("hasTerrain", hasTerrain);
+                .Set("props", header.PropCount).Set("bytes", bytes.Length).Set("hasTerrain", hasTerrain)
+                .Set("holdPoint", header.Shaper?.HoldPoint == true);
         });
         return OperationOutcome.Done(ShaperLocale.In(context.Language, "share.pictures.done"), data: data);
     }

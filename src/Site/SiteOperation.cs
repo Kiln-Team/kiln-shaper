@@ -230,7 +230,7 @@ public sealed class SiteOperation : ShaperOperation
 
     private static OperationOutcome Reset(OperationContext ctx, CellClipboard clipboard)
     {
-        ClipboardStore.Put(ctx, clipboard.WithSite(null), ClipboardStore.OffsetOf(ctx));
+        ClipboardStore.Change(ctx, clipboard.WithSite(null), ClipboardStore.OffsetOf(ctx));
         return OperationOutcome.Done(
             ShaperLocale.In(ctx.Language, "site.ops.reset"),
             data: new ShaperArgs().Set(ClipboardOperation.TurnedKey, 1));
@@ -287,7 +287,7 @@ public sealed class SiteOperation : ShaperOperation
     }
 
     private static void SaveSite(OperationContext ctx, CellClipboard clipboard, ClipboardSite site) =>
-        ClipboardStore.Put(ctx, clipboard.WithSite(site), ClipboardStore.OffsetOf(ctx));
+        ClipboardStore.Change(ctx, clipboard.WithSite(site), ClipboardStore.OffsetOf(ctx));
 
     private static OperationOutcome Updated(OperationContext ctx, ClipboardSite site) =>
         OperationOutcome.Done(

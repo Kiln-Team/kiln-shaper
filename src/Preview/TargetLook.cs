@@ -74,6 +74,8 @@ internal static class TargetLook
 
     /// <summary>The aim dot before any corner (pixels) and its gentle breath (share of alpha).</summary>
     public const float AimDot = 5f, AimDotBreath = .25f;
+    /// <summary>The point a copy is held by: its diamond and the ring round its cell.</summary>
+    public const float HoldDot = 9f, HoldRing = 2f;
     /// <summary>The outline of the aimed cell in corner mode (alpha 0 hides it) and its thickness.</summary>
     public const byte AimCellAlpha = 170;
     public const float AimCellLine = 1.6f;

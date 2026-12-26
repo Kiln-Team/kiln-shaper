@@ -597,7 +597,10 @@ public sealed class BlueprintAlignTests
         rig.Panel.DrawPreviewMarks(canvas);
         var there = sink.Lines.ToList();
         sink.Lines.Clear();
-        AimDrawer.SetDownBox(canvas, Grid, new(0, 6, 0, 40, 40, 40));
+        var box = new CellBox(0, 6, 0, 40, 40, 40);
+        AimDrawer.SetDownBox(canvas, Grid, box);
+        // the mark of the cell it is held by goes with the box
+        AimDrawer.HoldPoint(canvas, Grid, AimShape.OfCopy(new(0, 0, 0, 40, 40, 40), ShaperFace.South, 6).PointAt(box)!.Value);
         Assert.Equal(sink.Lines, there);
     }
 

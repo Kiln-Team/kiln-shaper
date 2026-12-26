@@ -121,9 +121,21 @@ public sealed class ScreenPicturesTests
             ("15g-blueprint-on-mark", true, s => { s.SaveBlueprints(); s.ModeOn(); s.MarkArea(); s.Calm(); s.Open("blueprints"); }),
             ("15h-blueprint-on-mark-copy", true, s => { s.ModeOn(); s.MarkArea(); s.Calm(); s.Open("blueprints"); s.Run(900); s.ServerBlueprint(library: false); }),
             ("15i-blueprint-on-mark-library", true, s => { s.ModeOn(); s.MarkArea(); s.Calm(); s.Open("blueprints"); s.Run(900); s.ServerBlueprint(library: true); }),
+            ("15k-blueprint-own-point", true, s => { s.SaveBlueprints(point: true); s.ModeOn(); s.MarkArea(); s.Calm(); s.Open("blueprints"); }),
             ("15j-blueprint-on-mark-set-down", true, s => { s.SaveBlueprints(); s.ModeOn(); s.MarkArea(); s.Calm(); s.Open("blueprints"); s.Run(600); s.BlueprintOnMark(); }),
             ("13r-copy-on-mark-nothing", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Open("copy"); s.Tile("copy", "copy.paste"); }),
             ("13s-copy-on-mark-set-down", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Calm(); s.Open("copy"); s.Tile("copy", "copy.paste"); s.Run(300); s.Do(p => p.PasteOnMark()); s.Run(1500); }),
+            // "Hold it by": each choice on the Paste page and on the held copy, and a point chosen on the build.
+            ("13t-copy-point-click", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Calm(); s.Do(p => p.ChoosePoint()); s.LookAt(ScreenStage.House0); }),
+            ("13u-copy-point-set", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Calm(); s.Open("copy"); s.ChooseSpot(ScreenStage.House0); }),
+            ("13v-copy-hold-right-side", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Calm(); s.Open("copy"); s.Tile("copy", "copy.paste"); s.Do(p => p.PickHold(KilnShaper.Preview.HoldBy.Side)); }),
+            ("13w-copy-hold-middle", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Calm(); s.Open("copy"); s.Tile("copy", "copy.paste"); s.Do(p => p.PickHold(KilnShaper.Preview.HoldBy.Middle)); }),
+            ("13x-copy-hold-corner", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Calm(); s.Open("copy"); s.Tile("copy", "copy.paste"); s.Do(p => p.PickHold(KilnShaper.Preview.HoldBy.Corner)); }),
+            ("13y-copy-hold-own", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Open("copy"); s.ChooseSpot(ScreenStage.House0); s.Copy(); s.Calm(); s.Open("copy"); s.Tile("copy", "copy.paste"); }),
+            ("13z-held-by-side", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Pick("copy", "copy.paste"); s.LookFrom(new(-4.5f, 27, 5), new(1.5f, 20.5f, 13), new(1.25, 20, 12.75)); }),
+            ("13za-held-by-middle", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Pick("copy", "copy.paste"); s.Do(p => p.PickHold(KilnShaper.Preview.HoldBy.Middle)); s.LookFrom(new(-4.5f, 27, 5), new(1.5f, 20.5f, 13), new(1.25, 20, 12.75)); }),
+            ("13zb-held-by-corner", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Pick("copy", "copy.paste"); s.Do(p => p.PickHold(KilnShaper.Preview.HoldBy.Corner)); s.LookFrom(new(-4.5f, 27, 5), new(1.5f, 20.5f, 13), new(1.25, 20, 12.75)); }),
+            ("13zc-held-by-middle-set-down", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Pick("copy", "copy.paste"); s.Do(p => p.PickHold(KilnShaper.Preview.HoldBy.Middle)); s.LookFrom(new(-4.5f, 27, 5), new(1.5f, 20.5f, 13), new(1.25, 20, 12.75)); s.Click(ShaperInput.Left); s.Run(800); }),
             ("16-props", true, s => { s.ModeOn(); s.Calm(); s.Open("props"); }),
             ("16b-props-position", true, s => { s.ModeOn(); s.Calm(); s.Open("props"); s.Run(300); s.SetTab(ShaperTabs.Props, "page", 1); }),
             ("16c-props-move", true, s => { s.ModeOn(); s.Calm(); s.Open("props"); s.Run(300); s.SetTab(ShaperTabs.Props, "page", 2); }),
@@ -219,6 +231,7 @@ public sealed class ScreenPicturesTests
             ("24-tuning", true, s => { s.ModeOn(); s.Calm(); s.Open("tuning"); }),
             ("25-save-blueprint", true, s => { s.SaveBlueprints(); s.ModeOn(); s.MarkArea(); s.Calm(); s.Open("blueprints"); s.Run(600); s.Do(p => p.ToggleBlueprintRows(ShaperPanel.BlueprintRows.Save)); }),
             ("25c-save-replace", true, s => { s.SaveBlueprints(); s.ModeOn(); s.MarkArea(); s.Calm(); s.Open("blueprints"); s.Run(600); s.Do(p => { p.ToggleBlueprintRows(ShaperPanel.BlueprintRows.Save); p.BlueprintSaveName = "Garden-walls"; p.PressSaveBlueprint(); }); }),
+            ("25d-save-blueprint-point", true, s => { s.SaveBlueprints(); s.ModeOn(); s.MarkArea(); s.House(); s.Calm(); s.Open("blueprints"); s.Run(600); s.Do(p => p.ToggleBlueprintRows(ShaperPanel.BlueprintRows.Save)); s.ChooseSpot(ScreenStage.House0); }),
             ("25b-blueprint-code", true, s => { s.SaveBlueprints(); s.ModeOn(); s.Calm(); s.Open("blueprints"); s.Run(600); s.Do(p => p.ToggleBlueprintRows(ShaperPanel.BlueprintRows.Code)); }),
             ("12b-copy-save", true, s => { s.SaveBlueprints(); s.ModeOn(); s.MarkArea(); s.Calm(); s.Open("copy"); s.Run(300); s.Set("blueprintSaveOpen", true); }),
             ("26c-side-raise", true, s => { s.ModeOn(); s.Calm(); s.Pick("ground", "ground.add"); }),
@@ -255,6 +268,8 @@ internal sealed unsafe class ScreenStage : IDisposable
 
     public static readonly Vector3 Eye = new(-1.5f, 23.2f, 2), CornerA = new(-2, 20, 11);
     private static readonly Vector3 CornerB = new(5, 23, 15.5f), Rest = new(1.3f, 21.3f, 13);
+    /// <summary>The ground in the middle of <see cref="House"/>.</summary>
+    public static readonly Vector3 House0 = new(1.25f, 20, 12.75f);
     private const double Ground = 20;
 
     private readonly KilnHarness kiln;
@@ -1085,7 +1100,18 @@ internal sealed unsafe class ScreenStage : IDisposable
         p.Blueprints.Select((library ? "lib:" : "copy:") + "Old_mill");
     });
 
-    public void SaveBlueprints()
+    /// <summary>"Choose it" on the card, then the click on the build that sets its own point.</summary>
+    public void ChooseSpot(Vector3 at)
+    {
+        Do(p => { if (!p.ChoosePoint()) Broken.Add("no point can be chosen"); });
+        LookAt(at);
+        Click(ShaperInput.Left);
+        Run(600);
+        if (On(() => Panel.PointSet) is null) Broken.Add("the click chose no point");
+    }
+
+    /// <param name="point">The first one has a point of its own.</param>
+    public void SaveBlueprints(bool point = false)
     {
         string folder = BlueprintFolder;
         Directory.CreateDirectory(folder);
@@ -1114,7 +1140,7 @@ internal sealed unsafe class ScreenStage : IDisposable
             {
                 writer.Write("KSCHEM\r\n"u8); writer.Write(1u); writer.Write(json.Length); writer.Write(json); writer.Write((int)packed.Length); writer.Write(packed.ToArray());
             }
-            SchematicHeaders.UpdateFile(path, new ShaperMetadata { Tags = [b.Tag], Author = "Ada", CellCount = cells.LongCount(c => c != 0),
+            SchematicHeaders.UpdateFile(path, new ShaperMetadata { Tags = [b.Tag], Author = "Ada", CellCount = cells.LongCount(c => c != 0), HoldPoint = point && n == 0,
                 ThumbnailPng = SchematicThumbnails.Render(new(b.X, b.Y, b.Z), cells, new Dictionary<byte, ThumbnailColor> { [130] = new((byte)(150 + n * 9), 160, (byte)(175 - n * 14)) }).Png });
             File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(-(++n) * 7));
         }

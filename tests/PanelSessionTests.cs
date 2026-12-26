@@ -28,6 +28,8 @@ public sealed class PanelSessionTests
         public KilnShaper.Selections.AreaView Area { get; set; } = KilnShaper.Selections.AreaView.Default;
         public ShaperTarget? Target { get; set; }
         public CellBox? Copy { get; set; }
+        public CopyHold? CopyHold { get; set; }
+        public KilnShaper.Preview.HoldBy HoldBy { get; set; }
         public List<(uint Id, string Op, ShaperArgs Args, RequestFlags Flags, SelectionWire? Selection, long Seed)> Sent = [];
         public List<uint> Cancelled = [];
         public uint Send(string op, ShaperArgs? args = null, RequestFlags flags = RequestFlags.None, SelectionWire? selection = null, long seed = 0)

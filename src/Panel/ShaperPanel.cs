@@ -180,6 +180,8 @@ public sealed partial class ShaperPanel : IShaperPanel
     {
         var box = (armedTool as PanelTool)?.SetDownBox;
         if (box is { } down) AimDrawer.SetDownBox(world, session.Grid, down);
+        if ((armedTool as PanelTool)?.SetDownPoint is { } held) AimDrawer.HoldPoint(world, session.Grid, held);
+        if (modeOn && PointSet is { } set) AimDrawer.HoldPoint(world, session.Grid, set);
         if (Marker is { } marker && (box is null || marker.Kind != PreviewMarkerKind.Box)) marker.Draw(world, propBounds.Read(marker.Template));
     }
     public void Toggle() { lock (gate) { if (disposed) return; if (State.Open) Close(); else OpenPanel(); } }
@@ -430,6 +432,7 @@ public sealed partial class ShaperPanel : IShaperPanel
         bool onlyCounted = s.Cells > 0 && s.Revision == uncounted;
         uncounted = s is { Selection: not null, Cells: 0 } ? s.Revision : null;
         if (onlyCounted) return;
+        ForgetPointElsewhere(s.Selection);
         NoteFirstCorner(); ForgetChests(); Drop(); Changed();
     });
     private void ReceiveGrant(ShaperGrant g) => incoming.Enqueue(() =>
@@ -461,6 +464,7 @@ public sealed partial class ShaperPanel : IShaperPanel
         cardAsks.Clear(); cardRefusal = null; quietHistory = includeProtected = protectedForBrush = blueprintStopped = blueprintProtected = false; turnedDown = blueprintPreview = 0; ForgetChests(); stoppedStep = null; askedByTool = null;
         message = ShaperLocale.Get("panel.messages.start"); messageFor = null; messagesOld = messagesSaid; // nothing this server said is told on the next
         curveSliders.Forget();
+        chosenSpot = null; copyPick = null; cardPick = null; heldCard = null; holdSide = 0;
         copySize = null; CopiedAt = null; copyUnknown = false; firstCorner = null; cornerArea = null; heightEdit = null; resizedAt = null;
         cellSize = 0; catalog.Clear(); Materials = new([]); keptRows.Clear(); KeptAreas = 0;
         propBounds.Clear();

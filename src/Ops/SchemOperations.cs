@@ -23,7 +23,7 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
     public override string Id => "schem";
     public override string DisplayName => "Blueprint";
     public override ShaperTabs Tab => ShaperTabs.Schematics;
-    public override string Usage => "blueprint list|save <name> [terrain=no] [props=no]|load <name or code>|paste <name>|pull <name> [library]";
+    public override string Usage => "blueprint list|save <name> [terrain=no] [props=no] [hold=x,y,z]|load <name or code>|paste <name>|pull <name> [library]";
     public override OperationTraits Traits => OperationTraits.Read;
     public override OperationTraits TraitsFor(ShaperRequest request) => ActionFor(request.Args) switch
     {
@@ -196,7 +196,7 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
             if (Math.Abs(header.CellSize - worldCellSize) > 1e-9) throw new TextArgumentException(TextRef.Of("ops.schem.other_block_size"));
             stream.Position = 0;
             var schematic = Schematic.Read(stream);
-            var offset = FileOffset(schematic);
+            var (offset, chosen) = FileOffset(schematic, header.Shaper?.HoldPoint == true);
             // s6-adopt: Kiln's prop entries have no size; Shaper's header block keeps each scaled prop's, by its place in the list.
             var sizes = header.Shaper?.PropScales;
             var props = ReadProps(schematic, sizes);
@@ -219,7 +219,7 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
                 if (p.Position.X < 0 || p.Position.Y < 0 || p.Position.Z < 0 ||
                     p.Position.X > schematic.SizeX || p.Position.Y > schematic.SizeY || p.Position.Z > schematic.SizeZ)
                     throw new TextArgumentException(TextRef.Of("ops.schem.object_outside"));
-            return new DecodeCache.Entry(clipboard, new(0, 0, 0, schematic.SizeX, schematic.SizeY, schematic.SizeZ), props, offset, header.CellSize, siteMeta is not null);
+            return new DecodeCache.Entry(clipboard, new(0, 0, 0, schematic.SizeX, schematic.SizeY, schematic.SizeZ), props, offset, header.CellSize, siteMeta is not null, chosen);
         }
         catch (Exception e) when (e is InvalidDataException or EndOfStreamException or System.Text.Json.JsonException or FormatException or OverflowException)
         { throw new InvalidDataException("That blueprint couldn't be read.", e); }
@@ -236,11 +236,13 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
     /// untrusted: an offset further out (a crafted or odd file) is ignored and the paste starts at the player, as for old
     /// files, so a bare paste never lands somewhere the player can't see.</summary>
     public const int MaxFileOffsetReach = 256;
-    private static SCellPos FileOffset(Schematic schematic)
+    /// <param name="chosen">The file says the player chose the point its anchor names.</param>
+    private static (SCellPos Offset, bool Chosen) FileOffset(Schematic schematic, bool chosen)
     {
-        static bool Near(long offset, int size) => offset >= -(long)(size - 1) - MaxFileOffsetReach && offset <= MaxFileOffsetReach;
-        long x = -(long)schematic.Anchor.X, y = -(long)schematic.Anchor.Y, z = -(long)schematic.Anchor.Z;
-        return Near(x, schematic.SizeX) && Near(y, schematic.SizeY) && Near(z, schematic.SizeZ) ? new((int)x, (int)y, (int)z) : default;
+        // Kiln's anchor is the point, counted from the low corner; the offset is its other direction.
+        long x = schematic.Anchor.X, y = schematic.Anchor.Y, z = schematic.Anchor.Z;
+        return ClipboardArgs.PointInReach(x, y, z, schematic.SizeX, schematic.SizeY, schematic.SizeZ)
+            ? (new((int)-x, (int)-y, (int)-z), chosen) : (default, false);
     }
     internal static PropRecord[] ReadProps(Schematic schematic, IReadOnlyDictionary<int, float>? sizes) =>
         schematic.Props.Select((p, i) =>
@@ -288,15 +290,16 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
         }
     }
 
+    /// <param name="holdPoint">The offset is from a point the player chose (<see cref="ShaperMetadata.HoldPoint"/>).</param>
     internal static byte[] BuildSchematicBytes(CellClipboard clipboard, string name, string author, double cellSize, SCellPos offset,
         string? description = null, IReadOnlyList<string>? tags = null, DateTimeOffset? created = null,
-        IReadOnlyList<string>? propNames = null, bool preserveItemIds = false) =>
-        BuildSchematicBytes(clipboard, name, author, cellSize, offset, out _, description, tags, created, propNames, preserveItemIds);
+        IReadOnlyList<string>? propNames = null, bool preserveItemIds = false, bool holdPoint = false) =>
+        BuildSchematicBytes(clipboard, name, author, cellSize, offset, out _, description, tags, created, propNames, preserveItemIds, holdPoint: holdPoint);
 
     /// <param name="shapeLost">The building isn't its whole box and that shape was too intricate to go into the file.</param>
     private static byte[] BuildSchematicBytes(CellClipboard clipboard, string name, string author, double cellSize, SCellPos offset, out bool shapeLost,
         string? description = null, IReadOnlyList<string>? tags = null, DateTimeOffset? created = null,
-        IReadOnlyList<string>? propNames = null, bool preserveItemIds = false, CancellationToken cancel = default)
+        IReadOnlyList<string>? propNames = null, bool preserveItemIds = false, CancellationToken cancel = default, bool holdPoint = false)
     {
         var bounds = clipboard.Bounds;
         // Kiln's on-disk format has no occupancy bit. Drop stale material on air, but preserve unpainted blocks.
@@ -326,7 +329,7 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
         {
             Tags = tags ?? [], Author = author, Created = created ?? DateTimeOffset.UtcNow, CellCount = bounds.Count,
             PropCount = objects.Length, ThumbnailPng = thumbnail.Png, PropScales = sizes.Count > 0 ? sizes : null,
-            Included = SchematicShape.Encode(clipboard.Included, out shapeLost),
+            Included = SchematicShape.Encode(clipboard.Included, out shapeLost), HoldPoint = holdPoint,
         });
         return output.ToArray();
     }
@@ -346,17 +349,22 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
             }
         }
         if (clipboard.Bounds.Count > Array.MaxLength) return OperationOutcome.Refused(RefusalCode.TooLarge, TooBigForOneBlueprintIn(ctx.Language));
-        var offset = (ctx.Args.GetBool("clipboard") ? ClipboardStore.OffsetOf(ctx) : ClipboardArgs.CopyOffset(ctx, ctx.Selection!.Bounds)) ?? default;
+        // A copy keeps what it is held by; a save from the area takes the point the request names.
+        var (from, chosen) = ctx.Args.GetBool("clipboard") ? (ClipboardStore.OffsetOf(ctx), ClipboardStore.ChosenOf(ctx))
+            : ClipboardArgs.CopyPlace(ctx, ctx.Selection!.Bounds);
+        var offset = from ?? default;
+        chosen &= from is not null;
         var (args, author, cellSize) = (ctx.Args, ctx.Caller.Name, ctx.World.CellSize);
         // The picture, the packing and the header of a big build take a good part of a second: off the tick.
         BuiltFile? built;
-        try { built = await ctx.OffTickTwice("shaper.schem.save", cancel => BuildFile(args, clipboard, name, author, cellSize, offset, includeTerrain, cancel)); }
+        try { built = await ctx.OffTickTwice("shaper.schem.save", cancel => BuildFile(args, clipboard, name, author, cellSize, offset, chosen, includeTerrain, cancel)); }
         // A file over what one byte array holds ("Stream was too long"): the one size a Blueprint can't be.
         catch (IOException) { return OperationOutcome.Refused(RefusalCode.TooLarge, TooBigForOneBlueprintIn(ctx.Language)); }
         ctx.Cancel.ThrowIfCancellationRequested();
         if (built is not { } file) return OperationOutcome.Refused(RefusalCode.Nothing, ShaperLocale.In(ctx.Language, "ops.schem.nothing_without_terrain"));
         if (file.ShapeLost) note += " " + ShaperLocale.In(ctx.Language, "ops.schem.shape_not_kept");
         if (file.SiteLost) note += " " + ShaperLocale.In(ctx.Language, "ops.schem.site_not_kept");
+        if (file.PointLost) note += " " + ShaperLocale.In(ctx.Language, "ops.schem.point_not_kept");
         string? earlier = ctx.Services?.Schematics.Names(ctx.Caller.Player).FirstOrDefault(n => SchemNames.Word(n) == SchemNames.Word(name));
         if (ctx.Services?.Schematics.Accept(ctx.Caller.Player, earlier ?? name, file.Bytes) != true)
             return OperationOutcome.Refused(RefusalCode.TooLarge, ShaperLocale.In(ctx.Language, "ops.schem.too_large_to_keep"));
@@ -366,20 +374,24 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
     }
 
     /// <summary>A saved building's file, and what of it a file has no room for.</summary>
-    private sealed record BuiltFile(byte[] Bytes, long Cells, int Props, bool ShapeLost, bool SiteLost);
+    private sealed record BuiltFile(byte[] Bytes, long Cells, int Props, bool ShapeLost, bool SiteLost, bool PointLost);
 
     /// <summary>Makes the file (any thread); null when nothing is left without the terrain.</summary>
-    private static BuiltFile? BuildFile(ShaperArgs args, CellClipboard clipboard, string name, string author, double cellSize, SCellPos offset, bool includeTerrain,
-        CancellationToken cancel)
+    private static BuiltFile? BuildFile(ShaperArgs args, CellClipboard clipboard, string name, string author, double cellSize, SCellPos offset, bool chosen,
+        bool includeTerrain, CancellationToken cancel)
     {
         using var stops = Core.Ops.ComputeCancel.Open(cancel);
         if (!includeTerrain)
         {
             if (!clipboard.TryWithoutTerrain(out var filtered, out var delta)) return null;
             clipboard = filtered!;
+            // the box is smaller: the offset moves with its low corner, so the point stays on the same spot of the build
             offset = new SCellPos(checked(offset.X + delta.X), checked(offset.Y + delta.Y), checked(offset.Z + delta.Z));
         }
-        byte[] bytes = BuildSchematicBytes(clipboard, name, author, cellSize, offset, out bool shapeLost, cancel: cancel);
+        // ...unless that spot is now too far from what is left: a file would lose it on the way in
+        var size = clipboard.Bounds;
+        bool kept = chosen && ClipboardArgs.PointInReach(-(long)offset.X, -(long)offset.Y, -(long)offset.Z, size.SizeX, size.SizeY, size.SizeZ);
+        byte[] bytes = BuildSchematicBytes(clipboard, name, author, cellSize, offset, out bool shapeLost, cancel: cancel, holdPoint: kept);
         bool siteLost = false;
         if (SiteArgs.IsSiteMode(args, clipboard))
         {
@@ -388,7 +400,7 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
             try { (bytes, shapeLost) = (SchematicSitePackage.Write(bytes, site, clipboard.Included), false); }
             catch (InvalidDataException) { siteLost = true; }
         }
-        return new(bytes, clipboard.Bounds.Count, clipboard.Props.Length, shapeLost, siteLost);
+        return new(bytes, clipboard.Bounds.Count, clipboard.Props.Length, shapeLost, siteLost, chosen && !kept);
     }
     /// <summary><c>schem pull &lt;name&gt; [library]</c>: the player's client copies a blueprint to the PC (the share
     /// feature's <c>TryCommand</c>). Forwarded as op=schem #0=pull #1=&lt;name&gt; library=1 (server library) or library=0 (the
@@ -435,7 +447,7 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
                 {
                     // perf-mod: the cells are made off the tick.
                     var clipboard = await ctx.OffTickTwice("shaper.decode", _ => include ? entry.Clipboard.Value : entry.Clipboard.Value.WithoutProps());
-                    ClipboardStore.Put(ctx, clipboard, offset);
+                    ClipboardStore.Put(ctx, clipboard, offset, entry.Chosen);
                 }
                 if (!ctx.PreviewOnly) return OperationOutcome.Done(ShaperLocale.In(ctx.Language, "ops.schem.loaded", Name(ctx.Args).Replace(' ', '_')) + note);
                 var at = ClipboardArgs.Target(ctx, offset);
@@ -485,7 +497,8 @@ public static class SchemNames
 /// are immutable and shared.</summary>
 internal static class DecodeCache
 {
-    internal sealed record Entry(MadeOnce<CellClipboard> Clipboard, SCellBox Size, PropRecord[] Props, SCellPos Offset, double CellSize, bool HasSite = false);
+    internal sealed record Entry(MadeOnce<CellClipboard> Clipboard, SCellBox Size, PropRecord[] Props, SCellPos Offset, double CellSize, bool HasSite = false,
+        bool Chosen = false);
 
     private const int Keep = 2;
     private static readonly object Gate = new();

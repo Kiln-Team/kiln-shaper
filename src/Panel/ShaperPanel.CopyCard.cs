@@ -18,6 +18,7 @@ public sealed partial class ShaperPanel
         Section(ui, k, ShaperLocale.Get("panel.row.area"));
         DrawMarkedArea(ui, k);
         DrawAreaHeight(ui, k, v);
+        if (v.Op is "copy" or "cut") DrawPointRow(ui, k);
         switch (v.Op)
         {
             case "copy":
@@ -53,14 +54,26 @@ public sealed partial class ShaperPanel
         Section(ui, k, ShaperLocale.Get("panel.copy.heading"));
         DrawCopyHeld(ui, k);
         // two presses make half a turn; a mirror and a turn make the other mirror
-        int turn = ButtonRow(ui, k, "copy.turn",
+        RowButton[] turns =
         [
             new(ChipLabel(ShaperLocale.Get("panel.copy.turn_left"), "turn.left")),
             new(KeyLabel("turn.right", ShaperLocale.Get("panel.copy.turn_right"), "rotate")),
             new(KeyLabel("turn.mirror", ShaperLocale.Get("panel.copy.mirror"), "mirror")),
             new(ChipLabel(ShaperLocale.Get("panel.copy.upside_down"), "turn.over")),
-        ]);
-        if (turn >= 0) TurnCopy(turn);
+        ];
+        // A card short of room has no lines for "Hold it by": it is one button after the turn buttons there, as on a Blueprint's page.
+        bool stepped = tightBody;
+        if (stepped) turns = [.. turns, HoldStepper()];
+        int turn = ButtonRow(ui, k, "copy.turn", turns, version: stepped ? 1 + (int)HeldBy * 4 + holdSide : 0);
+        if (turn == 4) StepCopyHold();
+        else if (turn >= 0) TurnCopy(turn);
+        if (stepped) sparedBody += holdRowTall; // so the next frame still knows how tall the whole card would be
+        else
+        {
+            float top = ui.Cursor.ScreenY;
+            DrawHold(ui, k);
+            holdRowTall = ui.Cursor.ScreenY - top;
+        }
         Section(ui, k, ShaperLocale.Get("panel.copy.lands"));
         // a copy fitted to the ground has its own rule for what is in the way
         if (!siteFit) DrawReplaces(ui, k);

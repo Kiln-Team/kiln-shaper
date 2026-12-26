@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.15.0 — Hold a build by the spot you choose
+
+Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.
+
+- **Hold it by**, new on the Paste page and beside a Blueprint, picks the spot of the build that goes where you point: **Side** (the middle of the side toward you, as before; press it again for the other sides), **Middle** of its floor, its lowest **Corner**, or a point of its own. A build 10 m wide held by its side puts 5 m on your crosshair, ready for the middle of a road.
+- The mark button puts that same spot on the mark. With Side that is now the middle of the side toward you, no longer the lowest corner: pick Corner once for that, and Shaper remembers it.
+- Give a build a point of its own: mark its area, press **Choose it** on the Copy page or under Save Blueprint, and click the spot. The next copy, cut or Blueprint takes it along, also to the players you share it with.
+- A small mark in the world shows the spot, and <kbd>R</kbd> and <kbd>M</kbd> turn and mirror the build round it.
+- Typed: `hold=x,y,z` on `//copy`, `//cut` and `//bp save`.
+
 ## 1.14.0 — Walls that hold water, and props along a line
 
 Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.

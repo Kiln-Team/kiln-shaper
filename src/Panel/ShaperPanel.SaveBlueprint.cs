@@ -145,7 +145,7 @@ public sealed partial class ShaperPanel
         });
     }
 
-    /// <summary>What else the Copy & Paste card does with a copy, in one row: "Put it on the marked corner"
+    /// <summary>What else the Copy & Paste card does with a copy, in one row: putting it on the mark
     /// (<paramref name="onMark"/>: the Paste page), "Back where it was copied" (where that is known) and Save Blueprint, with its rows
     /// under it while it is open.</summary>
     private void DrawCopyActions(UiDraw ui, UiKit k, CellPos? back, bool onMark = false)
@@ -156,8 +156,8 @@ public sealed partial class ShaperPanel
         if (onMark)
         {
             string? why = WhyNotOnMark();
-            mark = new(ChipLabel(ShaperLocale.Get("panel.copy.on_mark_button"), "copy.on_mark"), Disabled: why is not null,
-                Hint: why ?? OnMarkTip());
+            var (label, tip) = OnMarkWords();
+            mark = new(ChipLabel(label, "copy.on_mark"), Disabled: why is not null, Hint: why ?? tip);
         }
         bool open = false;
         if (back is { } from)
@@ -201,7 +201,9 @@ public sealed partial class ShaperPanel
         SuggestSaveName();
         foot?.NoUndo(); // it would take back a change to the world, not the save
         string called = ShaperLocale.Get("panel.save.name"), source = ShaperLocale.Get("panel.save.source");
-        float column = CardRows.Column(k, "blueprint.save.column", [called, source]);
+        // The Copy and Cut pages have the point's row above already.
+        bool point = SavesMarkedArea && ServerHoldsByPoint && VariantOf(job)?.Op is not ("copy" or "cut");
+        float column = CardRows.Column(k, "blueprint.save.column", point ? [called, source, ShaperLocale.Get("panel.hold.point_is_set")] : [called, source]);
         var (save, shorter) = blueprintSaveAsks is { } asks ? SaveReplaceLabel(asks) : (ChipLabel(ShaperLocale.Get("panel.blueprints.actions.save_to_pc"), "blueprint.save.pc"), null);
         CardRows.Label(ui, k, called, over: false, column, field: true);
         float room = CardRows.Room(ui, k);
@@ -217,6 +219,7 @@ public sealed partial class ShaperPanel
         int picked = CardRows.Choice(ui, k, "blueprint.save.source", source, [ShaperLocale.Get("panel.save.from_area"), ShaperLocale.Get("panel.save.from_clipboard")],
             SavesMarkedArea ? 0 : 1, disabled: (marked ? 0u : 1u) | (MayHaveCopy ? 0u : 2u), column);
         if (picked >= 0) SaveFromCopy(picked == 1);
+        if (point) DrawPointSaveRow(ui, k, column);
         if (CardRows.Switch(ui, k, ChipLabel(ShaperLocale.Get("panel.save.include_terrain"), "blueprint.save.terrain"), ref blueprintSaveTerrain)
             | CardRows.Switch(ui, k, ChipLabel(ShaperLocale.Get("panel.save.include_props"), "blueprint.save.props"), ref blueprintSaveProps, beside: true))
             ForgetSaveAsk();

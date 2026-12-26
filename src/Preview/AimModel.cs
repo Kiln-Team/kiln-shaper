@@ -126,9 +126,35 @@ internal readonly record struct BrushLook(string Kind, double Size, double Stren
     private static double Finite(double v, double fallback) => double.IsFinite(v) ? v : fallback;
 }
 
+/// <summary>Which point of a copy or blueprint goes to the crosshair's cell and onto a mark ("Hold it by").</summary>
+public enum HoldBy
+{
+    /// <summary>The middle of the side toward the player, on the floor.</summary>
+    Side,
+    /// <summary>The middle of the floor.</summary>
+    Middle,
+    /// <summary>The lowest corner.</summary>
+    Corner,
+    /// <summary>The point the player chose on the build.</summary>
+    Own,
+}
+
+/// <summary>The words <c>kiln-shaper-client.json</c> keeps a <see cref="HoldBy"/> under; a copy's own point is never kept.</summary>
+internal static class HoldChoice
+{
+    public static string Word(HoldBy by) => by switch { HoldBy.Middle => "middle", HoldBy.Corner => "corner", _ => "side" };
+    public static HoldBy Parse(string? word) => word?.Trim().ToLowerInvariant() switch
+    {
+        "middle" => HoldBy.Middle,
+        "corner" => HoldBy.Corner,
+        _ => HoldBy.Side,
+    };
+}
+
 /// <summary>How an aimed tool's footprint follows from its aim cell: the box the tool sends, so the ghost shows what a click
 /// covers. Shapes are centred on the aim, columns stand on it; <see cref="Held"/>: by the middle of the side nearest the player (an
-/// arch, the copy); <see cref="Line"/>: from its start to the aim; <see cref="Point"/>: a copy whose size the server never said.</summary>
+/// arch), by the point its <see cref="Hold"/> names (the copy); <see cref="Line"/>: from its start to the aim; <see cref="Point"/>: a
+/// copy whose size the server never said.</summary>
 internal enum AimShapeKind { Point, Shape, Column, ClearCube, Held, Line }
 
 /// <summary>What the ghost draws inside its box.</summary>
@@ -156,6 +182,10 @@ internal readonly record struct AimShape(AimShapeKind Kind, int Radius = 0, int 
     public int Band { get; init; } = 1;
     /// <summary>The copy's cells.</summary>
     public CellBox? Copy { get; init; }
+    /// <summary>The point the copy is held by.</summary>
+    public HoldBy Hold { get; init; }
+    /// <summary>The copy's own point, counted from its low corner (<see cref="HoldBy.Own"/>).</summary>
+    public CellPos? OwnPoint { get; init; }
     /// <summary>The piece a copy lines up with, and how many cells it is lifted above (below) it.</summary>
     public CellBox? AlignTo { get; init; }
     public int AlignLift { get; init; }
@@ -183,9 +213,17 @@ internal readonly record struct AimShape(AimShapeKind Kind, int Radius = 0, int 
             marked.Pos2 is { } z && b.Contains(z) ? z : new(b.X + b.SizeX - 1, b.Y + b.SizeY - 1, b.Z + b.SizeZ - 1));
     }
 
-    /// <summary>The copy, <paramref name="size"/> cells, held by the side toward the player. Null size: the server never said it.</summary>
-    public static AimShape OfCopy(CellBox? size, Selections.ShaperFace? front, int lift) => size is not { } copy ? new(AimShapeKind.Point, Lift: lift)
-        : new(AimShapeKind.Held, Lift: lift) { Copy = copy, Front = front ?? WedgeOperation.FallbackFacing };
+    /// <summary>The copy, <paramref name="size"/> cells, held by <paramref name="hold"/>; <paramref name="front"/>: the side toward the
+    /// player. Null size: the server never said it. <paramref name="side"/>: how many sides on from that one <see cref="HoldBy.Side"/>
+    /// has gone: to the player's right, the far one, their left.</summary>
+    public static AimShape OfCopy(CellBox? size, Selections.ShaperFace? front, int lift, HoldBy hold = HoldBy.Side, CellPos? own = null, int side = 0)
+    {
+        if (size is not { } copy) return new(AimShapeKind.Point, Lift: lift);
+        var toViewer = front ?? WedgeOperation.FallbackFacing;
+        // Quarter turns run clockwise seen from above, so the player's right is one turn back from the side toward them.
+        if (hold == HoldBy.Side) toViewer = WedgeOptions.Turn(toViewer, -side);
+        return new(AimShapeKind.Held, Lift: lift) { Copy = copy, Front = toViewer, Hold = hold, OwnPoint = own };
+    }
 
     /// <summary>The footprint rule of <paramref name="operation"/> with <paramref name="parameters"/> and a Q+wheel
     /// <paramref name="lift"/> (cells). <paramref name="look"/>: the side toward the camera, for a Face-me wedge.</summary>
@@ -250,7 +288,13 @@ internal readonly record struct AimShape(AimShapeKind Kind, int Radius = 0, int 
     /// <summary>The cell it starts at for a click at <paramref name="aim"/>. The aimed cell is the empty one in front of a wall; an arch
     /// starts in the wall itself, or a thin one would stand before it and open nothing.</summary>
     public CellPos Anchor(CellPos aim, AimRay? ray) =>
-        Figure == AimFigure.Arch && ray is { Solid: { } solid, Outside: { } outside } && outside == aim && solid.Y == outside.Y ? solid : aim;
+        Chooses is { } build && ray?.Solid is { } met && build.Contains(met) ? met
+        : Figure == AimFigure.Arch && ray is { Solid: { } solid, Outside: { } outside } && outside == aim && solid.Y == outside.Y ? solid : aim;
+
+    /// <summary>A click here chooses a spot of this area's build: the block the crosshair met where it is part of the area, else the
+    /// cell before it, as for anything set down. So the ground under a build without a floor chooses its lowest layer and not the
+    /// cell below, which would set the build down a cell high.</summary>
+    public CellBox? Chooses { get; init; }
 
     /// <summary>The cells the tool would cover when clicked at <paramref name="aim"/> (lift applied), or null for a point
     /// or a box past the world's cell range.</summary>
@@ -276,7 +320,7 @@ internal readonly record struct AimShape(AimShapeKind Kind, int Radius = 0, int 
                 AimShapeKind.Column => new CellBox(checked(at.X - Radius), at.Y, checked(at.Z - Radius),
                     checked(2 * Radius + 1), Height, checked(2 * Radius + 1)),
                 AimShapeKind.ClearCube => ClearCubeOperation.CubeBox(at, Size, Size, Centered),
-                AimShapeKind.Held when Copy is { } copy => HeldBox(at, copy.SizeX, copy.SizeY, copy.SizeZ),
+                AimShapeKind.Held when Copy is { } copy => BoxAt(at, PointIn(copy.SizeX, copy.SizeZ), copy),
                 AimShapeKind.Held => AcrossX ? HeldBox(at, checked(2 * Radius + 1), Height, Depth) : HeldBox(at, Depth, Height, checked(2 * Radius + 1)),
                 AimShapeKind.Line => CellBox.FromCorners(Start ?? at, at),
                 _ => null,
@@ -329,6 +373,45 @@ internal readonly record struct AimShape(AimShapeKind Kind, int Radius = 0, int 
     private CellBox HeldBox(CellPos at, int x, int y, int z) => checked(AcrossX
         ? new(at.X - (x - 1) / 2, at.Y, Front == Selections.ShaperFace.South ? at.Z : at.Z - (z - 1), x, y, z)
         : new(Front == Selections.ShaperFace.West ? at.X : at.X - (x - 1), at.Y, at.Z - (z - 1) / 2, x, y, z));
+
+    // The box of the size "copy" with its cell "point" (counted from the low corner) on "at".
+    private static CellBox BoxAt(CellPos at, CellPos point, in CellBox copy) =>
+        checked(new CellBox(at.X - point.X, at.Y - point.Y, at.Z - point.Z, copy.SizeX, copy.SizeY, copy.SizeZ));
+
+    /// <summary>The cell <see cref="Hold"/> names in a box <paramref name="x"/> cells wide and <paramref name="z"/> deep, counted from
+    /// its low corner. The copy's point and a marked area's come from here, so the two meet. A copy without a point of its own is held
+    /// by its side.</summary>
+    public CellPos PointIn(int x, int z) => Hold switch
+    {
+        HoldBy.Own when OwnPoint is { } own => own,
+        HoldBy.Middle => new((x - 1) / 2, 0, (z - 1) / 2),
+        HoldBy.Corner => default,
+        _ => Front switch
+        {
+            Selections.ShaperFace.North => new((x - 1) / 2, 0, z - 1),
+            Selections.ShaperFace.West => new(0, 0, (z - 1) / 2),
+            Selections.ShaperFace.East => new(x - 1, 0, (z - 1) / 2),
+            _ => new((x - 1) / 2, 0, 0),
+        },
+    };
+
+    /// <summary>Where the point is when the copy fills <paramref name="box"/>; null for anything but a copy.</summary>
+    public CellPos? PointAt(in CellBox box)
+    {
+        if (Kind != AimShapeKind.Held || Copy is not { } copy) return null;
+        var point = PointIn(copy.SizeX, copy.SizeZ);
+        return new(box.X + point.X, box.Y + point.Y, box.Z + point.Z);
+    }
+
+    /// <summary>The cell of a marked area the copy's point goes onto: the same point of the area's floor, and the area's lowest
+    /// corner for a point of the copy's own.</summary>
+    public CellPos OnArea(in CellBox area)
+    {
+        // Of a copy whose size the server never said, only the low corner can be put anywhere.
+        if (Copy is null || Hold == HoldBy.Own && OwnPoint is not null) return area.Min;
+        var point = PointIn(area.SizeX, area.SizeZ);
+        return new(area.X + point.X, area.Y, area.Z + point.Z);
+    }
 
     /// <summary>The cells the tool builds when clicked at <paramref name="aim"/>: <see cref="Box"/>, and past it on every side by
     /// <see cref="Reach"/>. This is what the ghost shows.</summary>

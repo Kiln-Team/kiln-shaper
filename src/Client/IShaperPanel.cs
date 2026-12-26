@@ -1,3 +1,5 @@
+using KilnShaper.Protocol;
+
 namespace KilnShaper.Client;
 
 /// <summary>The Shaper panel as Shaper mode drives it (M3 builds it: <c>KilnShaper.Panel.ShaperPanel</c>). The client finds
@@ -50,6 +52,10 @@ public interface IShaperPanel : IDisposable
     /// <summary>Ctrl+V: takes Paste in hand, as picking its tile does, so the copy follows the crosshair and a click shows it.
     /// False when the panel can't: the key then asks the server for a preview itself, and the server says why not.</summary>
     bool PickUpCopy() => false;
+
+    /// <summary>The request with the point the player chose on the marked <paramref name="area"/>, where it takes a copy of that
+    /// area: Copy, Cut and a Blueprint saved from it. Every other request as it is.</summary>
+    ShaperArgs? WithHoldPoint(string op, ShaperArgs? args, SelectionWire? area) => args;
 
     /// <summary>The tool the panel has armed (brush, shape stamp, paste), or null on the Select tool: while armed, Shaper
     /// mode's clicks go to it instead of setting corners. Read every click and tick.</summary>

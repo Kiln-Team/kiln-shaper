@@ -135,6 +135,8 @@ public sealed class PlayerShaperState
 
     /// <summary>The copy's size as the player's client last heard it (<see cref="ShaperProtocol.CopySizeKey"/>); null: not at all.</summary>
     internal string? CopySizeSaid { get; set; }
+    /// <summary>And which copy, held by what (<see cref="ShaperProtocol.CopyHoldKey"/>).</summary>
+    internal string? CopyHoldSaid { get; set; }
 
     /// <summary>The running job, or null.</summary>
     public ActiveJob? Job { get; set; }

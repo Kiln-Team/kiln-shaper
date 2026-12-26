@@ -24,10 +24,25 @@ public sealed class ClipboardStore(long maxBytes = long.MaxValue)
     public CellClipboard? Value { get; private set; }
     public long Bytes { get; private set; }
     public long Revision { get; private set; }
-    /// <summary>WorldEdit-style offset from the player's cell to the clipboard's low corner, kept from copy/cut; null for loaded buildings.</summary>
+    /// <summary>WorldEdit-style offset from the player's cell to the clipboard's low corner, kept from copy/cut and read from a
+    /// Blueprint. With <see cref="Chosen"/> it is measured from the point the player chose to hold the copy by.</summary>
     public SCellPos? Offset { get; private set; }
+    /// <summary>The offset is from a point the player chose.</summary>
+    public bool Chosen { get; private set; }
+    /// <summary>Counts the copies taken or loaded. One turned or mirrored is still the same copy.</summary>
+    public long Made { get; private set; }
+    /// <summary>The chosen point, counted from the copy's low corner; null without one.</summary>
+    public SCellPos? Point => Chosen && Offset is { } o ? new(checked(-o.X), checked(-o.Y), checked(-o.Z)) : null;
     public static long Estimate(CellClipboard value) => checked(value.Bounds.Count * 5 + value.Props.Length * 128L);
-    public bool TrySet(CellClipboard value, SCellPos? offset = null)
+    /// <summary>A new copy.</summary>
+    public bool TrySet(CellClipboard value, SCellPos? offset = null, bool chosen = false)
+    {
+        if (!TryChange(value, offset)) return false;
+        Chosen = chosen && offset is not null; Made++;
+        return true;
+    }
+    /// <summary>The same copy turned, mirrored or with other settings: a chosen point stays chosen.</summary>
+    public bool TryChange(CellClipboard value, SCellPos? offset)
     {
         long bytes = Estimate(value);
         // s8-1218: no size cap by default (the owner: copy memory may grow with the copy); a store made with a byte budget keeps it.
@@ -38,10 +53,17 @@ public sealed class ClipboardStore(long maxBytes = long.MaxValue)
     internal static CellClipboard Get(OperationContext ctx) =>
         (ctx.State.Clipboard as ClipboardStore)?.Value ?? throw new TextArgumentException(TextRef.Of("ops.clipboard.empty"));
     internal static SCellPos? OffsetOf(OperationContext ctx) => (ctx.State.Clipboard as ClipboardStore)?.Offset;
-    internal static void Put(OperationContext ctx, CellClipboard value, SCellPos? offset = null)
+    internal static bool ChosenOf(OperationContext ctx) => (ctx.State.Clipboard as ClipboardStore)?.Chosen == true;
+    internal static void Put(OperationContext ctx, CellClipboard value, SCellPos? offset = null, bool chosen = false)
     {
         var store = ctx.State.Clipboard as ClipboardStore ?? new ClipboardStore();
-        if (!store.TrySet(value, offset)) throw new ClipboardLimitException();
+        if (!store.TrySet(value, offset, chosen)) throw new ClipboardLimitException();
+        ctx.State.Clipboard = store;
+    }
+    internal static void Change(OperationContext ctx, CellClipboard value, SCellPos? offset)
+    {
+        var store = ctx.State.Clipboard as ClipboardStore ?? new ClipboardStore();
+        if (!store.TryChange(value, offset)) throw new ClipboardLimitException();
         ctx.State.Clipboard = store;
     }
 }
@@ -146,6 +168,34 @@ internal static class ClipboardArgs
     public static SCellPos? CopyOffset(OperationContext ctx, CellBox box) =>
         ctx.Services?.Players.TryGetPosition(ctx.Caller.Player, out var p) == true
             ? checked(new SCellPos(box.X, box.Y, box.Z) - ctx.World.CellOf(p).ToCore()) : null;
+
+    /// <summary>The argument of copy, cut and Blueprint save that names the cell to hold them by.</summary>
+    public const string HoldKey = "hold";
+
+    /// <summary>What a new copy of <paramref name="box"/> is measured from: the cell <c>hold=x,y,z</c> names (chosen), else the
+    /// player's cell.</summary>
+    public static (SCellPos? Offset, bool Chosen) CopyPlace(OperationContext ctx, CellBox box) =>
+        ChosenPoint(ctx, box) is { } point ? (checked(new SCellPos(box.X, box.Y, box.Z) - point), true) : (CopyOffset(ctx, box), false);
+
+    /// <summary>The cell <c>hold=</c> names, or null without one. One that can't be read, or is out of reach of the box, refuses.</summary>
+    public static SCellPos? ChosenPoint(OperationContext ctx, CellBox box)
+    {
+        if (ctx.Args.Get(HoldKey) is not { } word) return null;
+        if (!ShaperArgs.TryParseCell(word, out var cell)) throw new TextArgumentException(TextRef.Of("ops.clipboard.bad_hold"));
+        var point = cell.ToCore();
+        if (!PointInReach((long)point.X - box.X, (long)point.Y - box.Y, (long)point.Z - box.Z, box.SizeX, box.SizeY, box.SizeZ))
+            throw new TextArgumentException(TextRef.Of("ops.clipboard.point_too_far", SchemOperation.MaxFileOffsetReach));
+        return point;
+    }
+
+    /// <summary>Whether a point, counted from the low corner of a copy of this size, is within
+    /// <see cref="SchemOperation.MaxFileOffsetReach"/> cells of it on every side. A file, a command and a server are all asked:
+    /// none of them may put a paste where the player can't see it.</summary>
+    public static bool PointInReach(long x, long y, long z, int sizeX, int sizeY, int sizeZ)
+    {
+        static bool Near(long at, int size) => at >= -SchemOperation.MaxFileOffsetReach && at <= size - 1L + SchemOperation.MaxFileOffsetReach;
+        return Near(x, sizeX) && Near(y, sizeY) && Near(z, sizeZ);
+    }
     /// <summary>The copy offset after a quarter turn about the player's cell centre, matching CellClipboard.Rotate: (x, z) to (z, -x).</summary>
     public static SCellPos? Turned(SCellPos? offset, SCellBox size, int degrees)
     {

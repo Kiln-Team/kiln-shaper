@@ -56,7 +56,8 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
     {
         "rotate" => "rotate <90|180|270>", "flip" => "flip [east-west|north-south|up-down]",
         "stack" => "stack <count> [direction] [props=no]", "move" => "move <cells> [direction] [props=no] [confirm]",
-        "paste" => "paste [merge=yes] [air=yes] [props=no] [at=<x,y,z in cells> | x=<metres> y=<metres> z=<metres>] [dx=0 dy=0 dz=0]", "cut" => "cut [props=no] [confirm]", _ => Id + " [props=no]",
+        "paste" => "paste [merge=yes] [air=yes] [props=no] [at=<x,y,z in cells> | x=<metres> y=<metres> z=<metres>] [dx=0 dy=0 dz=0]",
+        "cut" => "cut [props=no] [hold=x,y,z] [confirm]", "copy" => "copy [props=no] [hold=x,y,z]", _ => Id + " [props=no]",
     };
     public override bool SupportsPreview => true;
     public override OperationTraits Traits => Id is "copy" or "rotate" or "flip" ? OperationTraits.Read :
@@ -67,7 +68,8 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
     protected virtual SCellPos? SourceOffset(OperationContext ctx) => ClipboardStore.OffsetOf(ctx);
     protected virtual Task<OperationOutcome> Captured(OperationContext ctx, CellClipboard clipboard, string note)
     {
-        ClipboardStore.Put(ctx, clipboard, ClipboardArgs.CopyOffset(ctx, ctx.Selection!.Bounds));
+        var (offset, chosen) = ClipboardArgs.CopyPlace(ctx, ctx.Selection!.Bounds);
+        ClipboardStore.Put(ctx, clipboard, offset, chosen);
         return Task.FromResult(OperationOutcome.Done(ShaperLocale.In(ctx.Language, "ops.clipboard.copied", clipboard.Bounds.Count, clipboard.Props.Length) + note));
     }
 
@@ -147,6 +149,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         CellBox moved = default;
         TwoPlaces? places = null;
         SCellPos? offset = null;
+        bool chosen = false;
         SCellBox size = default;
         Func<CellClipboard, CellClipboard>? transform = null;
         int count = 1, keptItems = 0;
@@ -202,6 +205,8 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             if (ctx.Selection is not { } selection) throw new TextArgumentException(TextRef.Of("ops.kernel.select_first"));
             readBox = selection.Bounds;
             ClipboardArgs.CheckBox(readBox, action);
+            // refused before anything is read
+            if (action is "copy" or "cut" or "save") _ = ClipboardArgs.ChosenPoint(ctx, readBox);
             var pick = warmed.TryGetValue(ctx, out var read) ? read : AreaObjects.Pick(ctx, Props, action is "cut" or "move" ? AreaObjectUse.Move : AreaObjectUse.Copy);
             originals = pick.Taken;
             keptItems = pick.KeptItems;
@@ -248,9 +253,9 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         if ((ctx.Request.Flags & RequestFlags.Temporary) != 0 && (originals.Length > 0 || sourceProps.Length > 0) && action is not ("copy" or "save" or "rotate" or "flip"))
             throw new TextArgumentException(TextRef.Of("ops.clipboard.temporary_objects"));
         ClipboardArgs.CheckBox(readBox, action);
-        if (action is "cut") offset = ClipboardArgs.CopyOffset(ctx, readBox);
+        if (action is "cut") (offset, chosen) = ClipboardArgs.CopyPlace(ctx, readBox);
         return new(action, readBox, footprint, clipboard, originals, step, count, air, mode, note, offset)
-        { Transform = transform, Deferred = deferred, SourceProps = sourceProps.Length, SourceRevision = ClipboardRevision(ctx), KeptItems = keptItems, Places = places };
+        { Chosen = chosen, Transform = transform, Deferred = deferred, SourceProps = sourceProps.Length, SourceRevision = ClipboardRevision(ctx), KeptItems = keptItems, Places = places };
     }
 
     /// <summary>perf-mod: a paste source whose cells can wait: its size, props and copy offset now (for the footprint),
@@ -318,7 +323,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
                 if (ctx.PreviewOnly) return OperationOutcome.Done(ShaperLocale.In(ctx.Language, "ops.clipboard.ready_to_turn"), data: PreviewMarkers.Box(w.ReadBox, ctx.World, OperationText.Name(this, ctx.Language)));
                 var source = w.Clipboard!;
                 var turned = w.Transform is { } t ? await ctx.OffTickTwice("shaper.turn", cancel => { using var stops = Core.Ops.ComputeCancel.Open(cancel); return t(source); }) : source;
-                ClipboardStore.Put(ctx, turned, w.Offset);
+                ClipboardStore.Change(ctx, turned, w.Offset);
                 if (w.Action == "flip" && ctx.Args.NamedOr("axis", 0) is null)
                     ctx.State.Extra["m11.mirror.next"] = !(ctx.State.Extra.GetValueOrDefault("m11.mirror.next") is true);
                 return OperationOutcome.Done(ShaperLocale.In(ctx.Language, "ops.clipboard.turned", OperationText.Name(this, ctx.Language)) + w.Note + MirrorNote(turned, ctx.Language),
@@ -425,7 +430,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             if (ctx.Args.Has("preview.token")) ctx.State.Extra.Remove(PreviewKey);
             if (plan.Count == 0 && data.GetInt("props") == 0)
             {
-                if (w.Action == "cut") ClipboardStore.Put(ctx, w.Captured!, w.Offset);
+                if (w.Action == "cut") ClipboardStore.Put(ctx, w.Captured!, w.Offset, w.Chosen);
                 return OperationOutcome.Done(ShaperLocale.In(ctx.Language, "ops.clipboard.nothing_needed") + note, data: data);
             }
             // Before anything is paid: this can wait a moment.
@@ -459,7 +464,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
                 var done = OperationOutcome.FromJob(written, ShaperLocale.In(ctx.Language, "ops.clipboard.did", OperationText.Name(this, ctx.Language), written.CellsChanged, 0)
                     + note + MirrorNote(w.Clipboard, ctx.Language), ctx.Language);
                 if (cellRefund.Length > 0) done = done with { Text = done.Text + cellRefund };
-                if (done.Ok && written.Succeeded && w.Action == "cut") ClipboardStore.Put(ctx, w.Captured!, w.Offset);
+                if (done.Ok && written.Succeeded && w.Action == "cut") ClipboardStore.Put(ctx, w.Captured!, w.Offset, w.Chosen);
                 return done.Ok ? done with { Data = data } : done;
             }
             return await WithObjectsPaced(ctx, w, plan, data, payment!, note);
@@ -527,7 +532,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             ? OperationOutcome.Done(StoppedPartway(ctx.Language, result, AreaObjects.Objects(ctx.Language, edit.Done)), result.CellsChanged, result.JournalId)
             : OperationOutcome.FromJob(result, ShaperLocale.In(ctx.Language, "ops.clipboard.did", name, result.CellsChanged, edit.Done) + note + MirrorNote(w.Clipboard, ctx.Language), ctx.Language);
         if (refundNote.Length > 0) outcome = outcome with { Text = outcome.Text + refundNote };
-        if (outcome.Ok && result.Succeeded && w.Action == "cut") ClipboardStore.Put(ctx, w.Captured!, w.Offset);
+        if (outcome.Ok && result.Succeeded && w.Action == "cut") ClipboardStore.Put(ctx, w.Captured!, w.Offset, w.Chosen);
         return outcome.Ok ? outcome with { Data = data } : outcome;
     }
 
@@ -681,6 +686,8 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         public string Note { get; } = note;
         /// <summary>Copy offset to keep: after a turn/mirror, or a cut's own.</summary>
         public SCellPos? Offset { get; } = offset;
+        /// <summary>A cut's offset is from a point the player chose.</summary>
+        public bool Chosen { get; init; }
         public CellClipboard? Captured { get; set; }
         public ClipboardEdit? Edit { get; set; }
         /// <summary>The objects of <see cref="Edit"/> this run places: those not standing there already.</summary>

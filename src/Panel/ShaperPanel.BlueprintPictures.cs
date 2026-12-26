@@ -53,7 +53,8 @@ public sealed partial class ShaperPanel
             int? props = result.Data.Has("props") ? Math.Max(0, result.Data.GetInt("props")) : null;
             bool? hasTerrain = result.Data.Has("hasTerrain") ? result.Data.GetBool("hasTerrain") : null;
             if (blueprints.SetPreview(key, new(result.Data.GetInt("sizeX"), result.Data.GetInt("sizeY"), result.Data.GetInt("sizeZ")),
-                props, png is not null && SafePicture(png) ? png : null, hasTerrain) is { } dropped) blueprintPicturesAsked.Remove(dropped);
+                props, png is not null && SafePicture(png) ? png : null, hasTerrain,
+                result.Data.Has("holdPoint") && result.Data.GetBool("holdPoint")) is { } dropped) blueprintPicturesAsked.Remove(dropped);
         }
         catch (Exception e) when (e is InvalidDataException or ArgumentException) { } // old or damaged replies keep the placeholder
         return true;

@@ -1,30 +1,43 @@
 using KilnShaper.Operations;
+using KilnShaper.Preview;
 using Kiln;
 
 namespace KilnShaper.Panel;
 
-/// <summary>"Put it on the marked corner": a blueprint or the copy is set down with its lowest corner exactly on the mark, to be
-/// looked at and made with Enter, for a player who can't aim at that cell from where they see the whole of it.</summary>
+/// <summary>"Put it on the mark": a blueprint or the copy is set down with the point it is held by exactly on the mark, to be looked
+/// at and made with Enter, for a player who can't aim at that cell from where they see the whole of it.</summary>
 public sealed partial class ShaperPanel
 {
-    /// <summary>The corner it goes on: the marked area's lowest one (the cell <c>//paste at=</c> and <c>//shift</c> name), else
-    /// the one corner marked so far.</summary>
+    /// <summary>The marked cell: the marked area's lowest corner (the one <c>//paste at=</c> and <c>//shift</c> name), else the one
+    /// corner marked so far. With an area marked, where the point goes is found from all of it (<see cref="MarkedArea"/>).</summary>
     private CellPos? MarkedCorner => session.Selection.Selection is { } area ? area.Bounds.Min : session.Selection.Pos1 ?? session.Selection.Pos2;
 
-    /// <summary>Why nothing can be set down on the marked corner now, or null.</summary>
+    private CellBox? MarkedArea => session.Selection.Selection?.Bounds;
+
+    /// <summary>Why nothing can be set down on the mark now, or null.</summary>
     private string? WhyNotOnMark() => Job.Active ? ShaperLocale.Get("toasts.still_making", ShaperLocale.Key("back"))
         : MarkedCorner is null ? ShaperLocale.Get("panel.copy.on_mark_nothing") : null;
 
-    // The Paste page button's tip, made again when the key or the language changes.
-    private (int Words, string Text)? onMarkTip;
-    private string OnMarkTip()
+    /// <summary>The Paste page button's words and its tip: which point goes where, and on a marked area where on it.</summary>
+    private (string Label, string Tip) OnMarkWords()
     {
-        if (onMarkTip is not { } kept || kept.Words != footerWords)
-            onMarkTip = kept = (footerWords, ShaperLocale.Get("panel.copy.on_mark_hint", ShaperLocale.Key("confirm")));
-        return kept.Text;
+        var by = HeldBy;
+        int side = by == HoldBy.Side ? HoldSide : 0;
+        string label = by switch
+        {
+            HoldBy.Middle => ShaperLocale.Get("panel.copy.on_mark_button_middle"),
+            HoldBy.Corner => ShaperLocale.Get("panel.copy.on_mark_button_corner"),
+            HoldBy.Own => ShaperLocale.Get("panel.copy.on_mark_button_own"),
+            _ => ShaperLocale.Get("panel.copy.on_mark_button_side"),
+        };
+        return (label, ShaperLocale.Get("panel.copy.on_mark_hint", ShaperLocale.Key("confirm"), HoldPoint(by, side)) + AreaNote(by));
     }
 
-    /// <summary>The Paste page's button: the copy, picked up as picking Paste does, and set down on the marked corner.</summary>
+    // Said while an area is marked: its point is not the one corner the words above are about.
+    private string AreaNote(HoldBy by) => MarkedArea is null ? ""
+        : " " + (by is HoldBy.Corner or HoldBy.Own ? ShaperLocale.Get("panel.hold.area_corner") : ShaperLocale.Get("panel.hold.area_same"));
+
+    /// <summary>The Paste page's button: the copy, picked up as picking Paste does, and set down on the mark.</summary>
     internal bool PasteOnMark()
     {
         lock (gate)
@@ -32,9 +45,11 @@ public sealed partial class ShaperPanel
             if (!session.Connected || !session.Grant.CanUse) return false;
             if (WhyNotOnMark() is { } why) { Message = why; return false; }
             var mark = MarkedCorner!.Value;
+            var area = MarkedArea;
             var copy = ShaperJobs.ById("copy")!;
             if (!Choose(copy, copy.Variants.First(v => v.Op == "paste")) || armedTool is not PanelTool tool) return false;
-            tool.PutOnCorner(mark, ShaperLocale.Get("panel.copy.on_mark", ShaperText.Cell(mark), ShaperLocale.Key("confirm")));
+            tool.PutOnMark(mark, area, cell => ShaperLocale.Get("panel.copy.on_mark", ShaperText.Cell(cell), ShaperLocale.Key("confirm"),
+                HoldPoint(HeldBy, HeldBy == HoldBy.Side ? HoldSide : 0)));
             return true;
         }
     }
@@ -48,7 +63,7 @@ public sealed partial class ShaperPanel
             if (blueprints.Selected is not { } card) return false;
             var actions = ActiveSchematicActions;
             if ((BlueprintActionUnavailable(BlueprintAction.Place, card, actions) ?? WhyNotOnMark()) is { } why) { blueprintStatus = why; return false; }
-            RunBlueprintAction(BlueprintAction.Place, card, actions, MarkedCorner);
+            RunBlueprintAction(BlueprintAction.Place, card, actions, (MarkedCorner!.Value, MarkedArea));
             return true;
         }
     }
@@ -72,7 +87,9 @@ public sealed partial class ShaperPanel
         FeelDraw.TileFront(k, tile);
         if (tile.Item.Hovered || tile.Item.Focused)
         {
-            string tip = why ?? ShaperLocale.Get("panel.blueprints.on_mark_hint", ShaperLocale.Key("confirm"));
+            var by = CardHold(card);
+            string tip = why ?? ShaperLocale.Get("panel.blueprints.on_mark_hint", ShaperLocale.Key("confirm"),
+                HoldPoint(by, by == HoldBy.Side ? HoldSide : 0)) + AreaNote(by);
             k.Tip(b.X, b.Bottom + k.U(2), tip, layout.Area.Right);
             if (tile.Item.Hovered) Hint(tip);
         }

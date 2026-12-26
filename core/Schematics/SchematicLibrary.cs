@@ -2,7 +2,7 @@ namespace KilnShaper.Core.Schematics;
 
 /// <summary>A library item. Thumbnail references are opaque; the index never opens paths or URLs from a header.</summary>
 public sealed record SchematicLibraryEntry(string Path, string Name, SchematicSize Size, long CellCount, int PropCount,
-    string Author, IReadOnlyList<string> Tags, string? ThumbnailReference, byte[]? ThumbnailPng, long FileLength, DateTime ModifiedUtc);
+    string Author, IReadOnlyList<string> Tags, string? ThumbnailReference, byte[]? ThumbnailPng, long FileLength, DateTime ModifiedUtc, bool HoldPoint = false);
 public sealed record SchematicIndexError(string Path, string Message);
 public sealed record SchematicRescan(int Read, int Reused, int Removed, IReadOnlyList<SchematicIndexError> Errors);
 
@@ -56,7 +56,7 @@ public sealed class SchematicLibrary
                             var name = string.IsNullOrWhiteSpace(header.Name) ? System.IO.Path.GetFileNameWithoutExtension(path) : header.Name;
                             var entry = new SchematicLibraryEntry(path, name, header.Size, header.CellCount, header.PropCount,
                                 metadata?.Author ?? header.Author, metadata?.Tags ?? [], metadata?.ThumbnailReference, metadata?.ThumbnailPng,
-                                info.Length, info.LastWriteTimeUtc);
+                                info.Length, info.LastWriteTimeUtc, metadata?.HoldPoint == true);
                             cache[path] = new(info.Length, info.LastWriteTimeUtc, entry, null);
                         }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
