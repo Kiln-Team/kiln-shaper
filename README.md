@@ -436,11 +436,12 @@ need **Include terrain** on when you save them: without it, a Blueprint is cut d
 **Hold it by.** On the Paste page and beside a Blueprint, choose which spot of your build goes where you point: **Side**,
 the middle of the side toward you (press it again for the side on your right, the far side and the one on your left),
 **Middle** of its floor, its lowest **Corner**, or its **Own point**. Beside a Blueprint, and on the Paste page where a
-small screen with large text has no room for four buttons, it is one button that steps through them. A small mark in the
-world shows the spot, and <kbd>R</kbd> and <kbd>M</kbd> turn and mirror the build round it. To give a build a point of
-its own, mark its area, press **Choose it** beside **Own point** on the Copy page (or under **Save Blueprint**) and click
-the spot; the next Copy, Cut or Save Blueprint takes it along. A copy or Blueprint with a point of its own is held by it
-until you pick something else for it.
+small screen with large text has no room for four buttons, it is one button that steps through them. A gold diamond in a
+small ring shows the spot in the world, and <kbd>R</kbd> and <kbd>M</kbd> turn and mirror the build round it. To give a
+build a point of its own, mark its area, press **Choose it** beside **Own point** on the Copy page (or under **Save
+Blueprint**) and click the spot; the next Copy, Cut or Save Blueprint takes it along. It stays while you make the area
+bigger or smaller round it or move the area a little, and goes when you mark another one. A copy or Blueprint with a
+point of its own is held by it until you pick something else for it.
 
 **An exact spot.** `//sel`, `//shift`, `//expand` and `//contract` also say where the marked area starts, as `at=x,y,z`.
 Type that after `//paste`, and the lowest corner of your copy goes exactly there. `at=` counts cells, two to a metre; for a

@@ -1372,9 +1372,9 @@ public sealed partial class ShaperPanel
             if (clicked && why is null) RunBlueprintAction(action, card, actions);
         }
         if (placeable) DrawOnMark(ui, k, layout, card, actions);
+        if (layout.Hold.Height > 0) DrawCardHold(ui, k, words, card, actions);
         if (ground)
         {
-            DrawCardHold(ui, k, words, card);
             using var look = CardRows.Begin(ui, k);
             PanelLayout.MoveTo(k, layout.Fit.X, layout.Fit.Y);
             bool fit = siteFit;
@@ -1426,27 +1426,31 @@ public sealed partial class ShaperPanel
         else DrawBlueprintPicture(ui, k, card, layout.Picture, placeholderNote: true);
     }
 
-    /// <summary>"Hold it by" of a Blueprint that can be placed: one button that steps through the choices.</summary>
-    private void DrawCardHold(UiDraw ui, UiKit k, BlueprintDetailText words, BlueprintCard card)
+    /// <summary>"Hold it by" of a Blueprint: one button that steps through the choices. It keeps its place beside "Place it" while that is
+    /// greyed out or the page asks something, or the buttons under the player's hand would move.</summary>
+    private void DrawCardHold(UiDraw ui, UiKit k, BlueprintDetailText words, BlueprintCard card, ISchematicPanelActions? actions)
     {
         var layout = words.Layout;
         var b = layout.Hold;
         var by = CardHold(card);
         int side = by == KilnShaper.Preview.HoldBy.Side ? HoldSide : 0;
-        bool old = !AimsShapes;
-        var tile = FeelDraw.Tile(k, "##blueprint.hold" + card.Key, b.X, b.Y, b.Right, b.Bottom, false, old, Clock());
-        var label = words.Fitted(b, ShaperLocale.Get("panel.hold.card", HoldWord(by, side)));
+        // While it loads, a pick still counts for it.
+        string? why = placeStep != PlaceStep.None ? null : BlueprintActionUnavailable(BlueprintAction.Place, card, actions);
+        bool off = why is not null || !AimsShapes;
+        var tile = FeelDraw.Tile(k, "##blueprint.hold" + card.Key, b.X, b.Y, b.Right, b.Bottom, false, off, Clock());
+        var (says, does) = HoldStepWords(by, side);
+        var label = words.Fitted(b, says);
         float high = label.Lines.Count * k.LineHeight(GameTextStyle.UiControl, label.Size);
         BlueprintTexts.Draw(k, label, tile.X0 + 10 * layout.Unit, tile.Y0 + (tile.Height - high) / 2, GameTextStyle.UiControl,
-            tile.Cream ? UiToken.FocusInk : old ? UiToken.Muted : UiToken.Ink);
+            tile.Cream ? UiToken.FocusInk : off ? UiToken.Muted : UiToken.Ink);
         FeelDraw.TileFront(k, tile);
         if (tile.Item.Hovered || tile.Item.Focused)
         {
-            string tip = HoldStepTip(by, side);
+            string tip = why ?? does;
             k.Tip(b.X, b.Bottom + k.U(2), tip, layout.Area.Right);
             if (tile.Item.Hovered) Hint(tip);
         }
-        if (tile.Clicked && !old) StepHold(card);
+        if (tile.Clicked && !off) StepHold(card);
     }
 
     private string? BlueprintActionUnavailable(BlueprintAction action, BlueprintCard card, ISchematicPanelActions? actions) => action switch

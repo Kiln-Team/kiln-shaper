@@ -20,7 +20,7 @@
     "point": {
       // the two mouse buttons while a point to hold a copy by is being chosen
       "set": "Set the point",
-      "leave": "Leave it"
+      "leave": "Put away"
     },
     "corner1": "Corner 1",
     "corner2": "Corner 2",
@@ -283,8 +283,10 @@
       "tip": "Goes where you point: {0}.",
       "press_side": "Press again for the next side.",
       "press_next": "Press for the next choice.",
-      "old_server": "This server is older: it puts the lowest corner there.",
+      "old_server": "This server has an older Kiln Shaper: it puts the lowest corner there.",
       "no_own": "No point is chosen on this one. Choose one before you copy or save it.",
+      // why "Own point" is greyed out on a server that can't keep one
+      "keeps_none": "A build can't have a point of its own here: this server has an older Kiln Shaper.",
       "area_same": "On a marked area it goes to the same spot of the area's floor.",
       "area_corner": "On a marked area it goes to the area's lowest corner.",
       "point": "Own point",
@@ -292,9 +294,9 @@
       "point_set_it": "Choose it",
       "point_again": "Choose again",
       "point_clear": "Clear",
-      "point_hint": "Click the spot on the build you want to hold it by. The next copy, cut or save takes it along.",
+      "point_hint": "Click the spot you want to hold the build by. The next copy, cut or save takes it along.",
       "point_needs_area": "Mark an area first.",
-      "point_click": "Click the spot you want to hold it by.",
+      "point_click": "Click the spot you want to hold the build by.",
       "point_far": "That spot is more than {0} cells from the marked area. Pick a nearer one.",
       "point_taken": "Point set. The next copy, cut or save takes it along.",
       "point_clear_hint": "Forget the point."
@@ -621,7 +623,7 @@
       // {0} the cell ("10, 4, -3"), {1} the key that places it, {2} the point
       "on_mark": "Your copy is set down: {2} is on the mark, at {0}. {1} places it.",
       // why the button is greyed out
-      "on_mark_nothing": "Nothing is marked yet: click the corner with the Shaper Wand, or type //pos1 x y z.",
+      "on_mark_nothing": "Nothing is marked yet: click the spot with the Shaper Wand, or type //pos1 x y z.",
       "in_a_row": "{0} in a row, with the original.",
       "upside_down": "Upside down",
       "include_props": "Bring its objects along",
@@ -1915,6 +1917,8 @@
       "brush": "//brush sets up the Shaper Brush you hold and gives you one if you have none. There are up to eight, each with its own setup: put them side by side on your hotbar. //brush new gets you another; type only what you want to change, or //brush alone to see it. Size is the radius in cells (0 up; no limit unless your server sets one). Strength is 0 to 1 or a percentage (0.5 or 50%). Edges: edge=firm, fading or soft. Flatten levels to y=row when you give one (y=none: where each stroke starts). Hold the brush and left click to shape where you aim; Shift, Alt or Q with the mouse wheel change size, strength and height. Each held stroke is one undo step (Ctrl+Z to undo, Ctrl+Y to redo). Add at=x,y,z to shape one spot there at once.",
       "wand": "//wand gives you a Shaper Wand (left click: corner 1, right click: corner 2, Shift + wheel: bigger or smaller). //wand mode turns Shaper mode on, //wand off turns it off. /sh wand does the same.",
       "blueprints": "Add terrain=no to save building blocks without terrain (terrain=yes keeps terrain, the default), or props=no to leave objects out.",
+      // the help of copy, cut and blueprint; hold=x,y,z and //paste are typed as they are
+      "hold": "Add hold=x,y,z to choose the cell it is held by: //paste puts that cell where you stand, and a saved blueprint keeps it.",
       // the help groups (after "/sh help", players type the key on the left)
       "groups": {
         "select": "Mark area",

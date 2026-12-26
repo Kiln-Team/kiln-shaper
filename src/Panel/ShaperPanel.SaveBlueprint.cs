@@ -153,8 +153,10 @@ public sealed partial class ShaperPanel
         var actions = ActiveSchematicActions is { CanSave: true } can ? can : null;
         var save = new RowButton(ChipLabel(ShaperLocale.Get("panel.blueprints.pages.save"), "blueprint.save.open"), blueprintSaveOpen);
         RowButton? mark = null;
+        int held = 0; // the mark button's words are longer for some points
         if (onMark)
         {
+            held = 1 + (int)HeldBy;
             string? why = WhyNotOnMark();
             var (label, tip) = OnMarkWords();
             mark = new(ChipLabel(label, "copy.on_mark"), Disabled: why is not null, Hint: why ?? tip);
@@ -164,7 +166,7 @@ public sealed partial class ShaperPanel
         {
             var place = new RowButton(ChipLabel(ShaperLocale.Get("panel.copy.where_copied"), "copy.back"));
             int hit = mark is { } first
-                ? actions is null ? ButtonRow(ui, k, "copy.mark_back", [first, place]) : ButtonRow(ui, k, "copy.mark_actions", [first, place, save])
+                ? actions is null ? ButtonRow(ui, k, "copy.mark_back", [first, place], version: held) : ButtonRow(ui, k, "copy.mark_actions", [first, place, save], version: held)
                 : actions is null ? ButtonRow(ui, k, "copy.back", [place]) : ButtonRow(ui, k, "copy.actions", [place, save]);
             if (mark is not null && hit >= 0)
             {
@@ -176,7 +178,7 @@ public sealed partial class ShaperPanel
         }
         else if (mark is { } only)
         {
-            int hit = actions is null ? ButtonRow(ui, k, "copy.mark", [only]) : ButtonRow(ui, k, "copy.mark_save", [only, save]);
+            int hit = actions is null ? ButtonRow(ui, k, "copy.mark", [only], version: held) : ButtonRow(ui, k, "copy.mark_save", [only, save], version: held);
             if (hit == 0) PasteOnMark();
             open = hit == 1;
         }

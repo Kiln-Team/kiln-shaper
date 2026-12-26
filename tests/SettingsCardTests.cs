@@ -2,6 +2,7 @@ using Kiln;
 using KilnShaper.Client;
 using KilnShaper.Panel;
 using KilnShaper.Props;
+using KilnShaper.Selections;
 using Xunit;
 
 namespace KilnShaper.Tests;
@@ -97,6 +98,28 @@ public sealed class SettingsCardTests
 
             panel.Dispose();
             Assert.True(config.TrySet("sidePanelLeft", false, out _)); // the panel is gone: nobody listens
+        });
+    }
+
+    /// <summary>"Hold it by" changed in the menu while a copy is set down: the lines and the preview Enter makes go to the new place together.</summary>
+    [Fact]
+    public void Hold_it_by_changed_in_Kilns_Mods_menu_builds_what_is_set_down_again()
+    {
+        using var kiln = new Kiln.TestKit.KilnHarness();
+        kiln.Run(() =>
+        {
+            var config = Config.Register<ShaperClientSettings>(ConfigKind.Client, "kiln-shaper");
+            var session = new PanelSessionTests.Session { Copy = new(0, 0, 0, 7, 3, 4) };
+            using var panel = new ShaperPanel(session) { WedgeLook = () => ShaperFace.South };
+            panel.Start();
+            panel.SetGrid(.5, default);
+            Assert.True(panel.Choose("copy", "copy.paste"));
+            panel.ArmedTool!.Primary(new(new(100, 5, 200), false, KeyMods.None, false));
+            Assert.Equal("97,5,200", session.Sent[^1].Args.GetString("at"));
+            session.HoldBy = KilnShaper.Preview.HoldBy.Corner; // the real session reads the file
+            Assert.True(config.TrySet("holdBy", "corner", out string error), error);
+            panel.Tick();
+            Assert.Equal("100,5,200", session.Sent[^1].Args.GetString("at"));
         });
     }
 

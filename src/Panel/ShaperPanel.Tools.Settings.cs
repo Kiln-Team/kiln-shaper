@@ -231,6 +231,7 @@ public sealed partial class ShaperPanel
         if (change.Has(WallOutlinesKey) && wallsKept is not null) { SetWallOutlines(now.AlwaysShowWallOutlines); wallsKept = WallOutlinesAlways; }
         if (change.Has(FaceBudgetKey)) renderer.FallbackBudget = Math.Clamp(now.FallbackFaceBudget, 100, 10000);
         if (change.Has("snapToFace")) session.LineInFront = now.SnapToFace;
+        if (change.Has(HoldSettingKey)) HoldChanged(); // the session reads the setting itself; what is set down is built again with it
     }
 
     // "Always show wall outlines" is on the Props card and here, and is remembered. The Props tool holds it.

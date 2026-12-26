@@ -158,6 +158,27 @@ public sealed class BlueprintCardLayoutTests
         Assert.True(narrow.Hold.Y >= narrow.Action(3).Bottom && narrow.Fit.Y >= narrow.Hold.Bottom);
     }
 
+    /// <summary>The page asks before it deletes, and "Place it" can be greyed out: then the switches are gone, and the buttons stay where
+    /// they are under the player's hand.</summary>
+    [Fact]
+    public void The_buttons_keep_their_places_when_the_switches_go()
+    {
+        foreach (float ts in new[] { 1f, 1.4f })
+        foreach (int actions in new[] { 2, 3, 4 })
+        foreach (float width in new[] { 250f, 360f }) // a pane too narrow for two buttons beside each other, and the usual one
+        {
+            var area = new ShaperRect(0, 0, width, 620);
+            var usual = new BlueprintDetailLayout(area, 1, actions, ts, fit: true, mark: true);
+            var asks = new BlueprintDetailLayout(area, 1, actions, ts, mark: true);
+            for (int i = 0; i < actions; i++) Assert.Equal(usual.Action(i), asks.Action(i));
+            Assert.Equal(usual.OnMark, asks.OnMark);
+            if (width > 320) Assert.Equal(usual.Hold, asks.Hold);
+            else Assert.Equal(0, asks.Hold.Height); // its row under the buttons goes to the question
+            Assert.Equal(0, asks.Fit.Height);
+            Assert.True(asks.Metadata.Y < usual.Metadata.Y && asks.Metadata.Y >= asks.Action(actions - 1).Bottom && asks.Metadata.Y >= asks.Hold.Bottom);
+        }
+    }
+
     /// <summary>The card's own words are whole in both languages at 100 % and 140 %, on the smallest and the biggest screens:
     /// what a tile says, the name, the buttons (also greyed out) and what is known about a blueprint.</summary>
     [Fact]

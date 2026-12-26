@@ -23,6 +23,8 @@ public sealed partial class ShaperPanel
     {
         var by = HeldBy;
         int side = by == HoldBy.Side ? HoldSide : 0;
+        var now = (footerWords, by, side, MarkedArea is not null);
+        if (onMarkWords is { } kept && kept.For == now) return (kept.Label, kept.Tip);
         string label = by switch
         {
             HoldBy.Middle => ShaperLocale.Get("panel.copy.on_mark_button_middle"),
@@ -30,8 +32,11 @@ public sealed partial class ShaperPanel
             HoldBy.Own => ShaperLocale.Get("panel.copy.on_mark_button_own"),
             _ => ShaperLocale.Get("panel.copy.on_mark_button_side"),
         };
-        return (label, ShaperLocale.Get("panel.copy.on_mark_hint", ShaperLocale.Key("confirm"), HoldPoint(by, side)) + AreaNote(by));
+        string tip = ShaperLocale.Get("panel.copy.on_mark_hint", ShaperLocale.Key("confirm"), HoldPoint(by, side)) + AreaNote(by);
+        onMarkWords = (now, label, tip);
+        return (label, tip);
     }
+    private ((int Words, HoldBy By, int Side, bool Area) For, string Label, string Tip)? onMarkWords;
 
     // Said while an area is marked: its point is not the one corner the words above are about.
     private string AreaNote(HoldBy by) => MarkedArea is null ? ""
@@ -54,8 +59,8 @@ public sealed partial class ShaperPanel
         }
     }
 
-    /// <summary>The Blueprints card's small button: the chosen blueprint, taken in hand as "Place it" does, and set down on the
-    /// corner marked now, however long it takes to load.</summary>
+    /// <summary>The Blueprints card's small button: the chosen blueprint, taken in hand as "Place it" does, and set down on what is
+    /// marked now, however long it takes to load.</summary>
     internal bool PlaceOnMark()
     {
         lock (gate)

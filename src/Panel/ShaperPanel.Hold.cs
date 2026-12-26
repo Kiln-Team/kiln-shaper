@@ -114,21 +114,34 @@ public sealed partial class ShaperPanel
 
     private static string HoldTip(HoldBy by, int side) => ShaperLocale.Get("panel.hold.tip", HoldPoint(by, side));
 
+    // The row's four tips, made again when the words, the side, the copy or the server is another one.
+    private ((int Words, int Side, bool Own, ServerCan Can) For, string[] Tips)? holdTips;
+    private string[] HoldTips(int side, bool own)
+    {
+        var now = (footerWords, side, own, session.ServerCan);
+        if (holdTips is { } kept && kept.For == now) return kept.Tips;
+        string[] tips = !AimsShapes ? [.. Enumerable.Repeat(ShaperLocale.Get("panel.hold.old_server"), 4)] :
+        [
+            HoldTip(HoldBy.Side, side) + " " + ShaperLocale.Get("panel.hold.press_side"), HoldTip(HoldBy.Middle, 0), HoldTip(HoldBy.Corner, 0),
+            own ? HoldTip(HoldBy.Own, 0) : ShaperLocale.Get(ServerHoldsByPoint ? "panel.hold.no_own" : "panel.hold.keeps_none"), // text-keys: panel.hold.no_own, panel.hold.keeps_none
+        ];
+        holdTips = (now, tips);
+        return tips;
+    }
+
     /// <summary>The "Hold it by" row of the Paste page.</summary>
     private void DrawHold(UiDraw ui, UiKit k)
     {
         var by = HeldBy;
         int side = by == HoldBy.Side ? holdSide : 0;
         bool old = !AimsShapes, own = OwnOfCopy is not null;
-        string? never = old ? ShaperLocale.Get("panel.hold.old_server") : null;
+        string[] tips = HoldTips(side, own);
         int pick = ButtonRow(ui, k, "copy.hold",
         [
-            new(ChipLabel(HoldWord(HoldBy.Side, side), "hold.side"), by == HoldBy.Side, Disabled: old,
-                Hint: never ?? HoldTip(HoldBy.Side, side) + " " + ShaperLocale.Get("panel.hold.press_side")),
-            new(ChipLabel(HoldWord(HoldBy.Middle, 0), "hold.middle"), by == HoldBy.Middle, Disabled: old, Hint: never ?? HoldTip(HoldBy.Middle, 0)),
-            new(ChipLabel(HoldWord(HoldBy.Corner, 0), "hold.corner"), by == HoldBy.Corner, Hint: never ?? HoldTip(HoldBy.Corner, 0)),
-            new(ChipLabel(HoldWord(HoldBy.Own, 0), "hold.own"), by == HoldBy.Own, Disabled: old || !own,
-                Hint: never ?? (own ? HoldTip(HoldBy.Own, 0) : ShaperLocale.Get("panel.hold.no_own"))),
+            new(ChipLabel(HoldWord(HoldBy.Side, side), "hold.side"), by == HoldBy.Side, Disabled: old, Hint: tips[0]),
+            new(ChipLabel(HoldWord(HoldBy.Middle, 0), "hold.middle"), by == HoldBy.Middle, Disabled: old, Hint: tips[1]),
+            new(ChipLabel(HoldWord(HoldBy.Corner, 0), "hold.corner"), by == HoldBy.Corner, Hint: tips[2]),
+            new(ChipLabel(HoldWord(HoldBy.Own, 0), "hold.own"), by == HoldBy.Own, Disabled: old || !own, Hint: tips[3]),
         ], ShaperLocale.Get("panel.hold.label"), version: side);
         if (pick >= 0) PickHold((HoldBy)pick);
     }
@@ -146,14 +159,22 @@ public sealed partial class ShaperPanel
         _ => HoldBy.Side,
     };
 
-    private string HoldStepTip(HoldBy by, int side) => !AimsShapes ? ShaperLocale.Get("panel.hold.old_server")
-        : HoldTip(by, side) + " " + ShaperLocale.Get("panel.hold.press_next");
+    // That button's words and tip, made again when one of these changes.
+    private ((int Words, HoldBy By, int Side, bool Old) For, string Label, string Tip)? stepWords;
+    private (string Label, string Tip) HoldStepWords(HoldBy by, int side)
+    {
+        var now = (footerWords, by, side, !AimsShapes);
+        if (stepWords is not { } kept || kept.For != now)
+            stepWords = kept = (now, ShaperLocale.Get("panel.hold.card", HoldWord(by, side)), AimsShapes
+                ? HoldTip(by, side) + " " + ShaperLocale.Get("panel.hold.press_next") : ShaperLocale.Get("panel.hold.old_server"));
+        return (kept.Label, kept.Tip);
+    }
 
     private RowButton HoldStepper()
     {
         var by = HeldBy;
-        int side = by == HoldBy.Side ? holdSide : 0;
-        return new(ChipLabel(ShaperLocale.Get("panel.hold.card", HoldWord(by, side)), "hold.step"), Disabled: !AimsShapes, Hint: HoldStepTip(by, side));
+        var (label, tip) = HoldStepWords(by, by == HoldBy.Side ? holdSide : 0);
+        return new(ChipLabel(label, "hold.step"), Disabled: !AimsShapes, Hint: tip);
     }
 
     /// <summary>A press of that button for the copy in hand.</summary>
@@ -167,10 +188,13 @@ public sealed partial class ShaperPanel
 
     private bool InHandIs(BlueprintCard card) => armedTool is PanelTool { IsBlueprint: true } && heldCard == card.Key;
 
+    // A server that keeps no points gives a Blueprint back without its own.
+    private bool OwnPointOf(BlueprintCard card) => card.HasOwnPoint && ServerHoldsByPoint;
+
     /// <summary>What a Blueprint's page shows it is held by: what is in hand, else the player's pick for it, else its own point, else
     /// the remembered choice.</summary>
     internal HoldBy CardHold(BlueprintCard card) => InHandIs(card) ? HeldBy : !AimsShapes ? HoldBy.Corner
-        : cardPick is { } pick && pick.Card == card.Key ? pick.By : card.HasOwnPoint ? HoldBy.Own : Remembered;
+        : cardPick is { } pick && pick.Card == card.Key ? pick.By : OwnPointOf(card) ? HoldBy.Own : Remembered;
 
     /// <summary>A press of the one button of a Blueprint's page (<see cref="NextHold"/>'s order).</summary>
     internal void StepHold(BlueprintCard card)
@@ -181,7 +205,7 @@ public sealed partial class ShaperPanel
             bool inHand = InHandIs(card);
             var by = CardHold(card);
             var own = inHand ? OwnOfCopy : null;
-            bool hasOwn = inHand ? own is not null : card.HasOwnPoint;
+            bool hasOwn = inHand ? own is not null : OwnPointOf(card);
             if (by == HoldBy.Side && holdSide < 3) holdSide++;
             else
             {
@@ -204,18 +228,33 @@ public sealed partial class ShaperPanel
 
     // ---- the point of its own ----
 
-    private sealed record ChosenSpot(CellPos Cell, SelectionWire Area);
+    private sealed record ChosenSpot(CellPos Cell, CellBox Area);
     private volatile ChosenSpot? chosenSpot;
 
     /// <summary>The point set on the area marked now; null without one.</summary>
-    internal CellPos? PointSet => chosenSpot is { } spot && session.Selection.Selection is { } area && SameArea(spot.Area, area) ? spot.Cell : null;
+    internal CellPos? PointSet => PointOn(session.Selection.Selection);
 
-    private static bool SameArea(SelectionWire a, SelectionWire b) => a.Shape == b.Shape && a.Bounds.Equals(b.Bounds) && a.Polygon.SequenceEqual(b.Polygon);
+    private CellPos? PointOn(SelectionWire? area) => area is not null && chosenSpot is { } spot && StaysOn(spot, area.Bounds) ? spot.Cell : null;
 
-    /// <summary>Another area, or none: the point belonged to the one before. Panel lock held.</summary>
+    /// <summary>Whether <paramref name="now"/> is the area the point was chosen on, though it grew, shrank, moved a little or has another
+    /// shape by now, and the point is still on it. One chosen beside the area stays while it is near enough.</summary>
+    private static bool StaysOn(ChosenSpot spot, in CellBox now)
+    {
+        var was = spot.Area;
+        if (was == now) return true;
+        if (!BoxMath.Overlaps(was, now)) return false;
+        var both = BoxMath.Union(was, now);
+        bool moved = (was.SizeX, was.SizeY, was.SizeZ) == (now.SizeX, now.SizeY, now.SizeZ);
+        return (moved || both == was || both == now) && (now.Contains(spot.Cell) || !was.Contains(spot.Cell) && InReach(spot.Cell, now));
+    }
+
+    private static bool InReach(CellPos cell, in CellBox b) =>
+        ClipboardArgs.PointInReach((long)cell.X - b.X, (long)cell.Y - b.Y, (long)cell.Z - b.Z, b.SizeX, b.SizeY, b.SizeZ);
+
+    /// <summary>The marked area changed: the point goes on with it, or is forgotten when it was another area's. Panel lock held.</summary>
     private void ForgetPointElsewhere(SelectionWire? area)
     {
-        if (chosenSpot is { } spot && (area is null || !SameArea(spot.Area, area))) chosenSpot = null;
+        if (chosenSpot is { } spot) chosenSpot = PointOn(area) is null ? null : spot with { Area = area!.Bounds };
     }
 
     private bool ServerHoldsByPoint => (session.ServerCan & ServerCan.HoldPoint) != 0;
@@ -254,14 +293,13 @@ public sealed partial class ShaperPanel
         {
             if (disposed || armedTool is not PointTool) return;
             if (session.Selection.Selection is not { } area) { Disarm(); return; }
-            var b = area.Bounds;
-            if (!ClipboardArgs.PointInReach((long)cell.X - b.X, (long)cell.Y - b.Y, (long)cell.Z - b.Z, b.SizeX, b.SizeY, b.SizeZ))
+            if (!InReach(cell, area.Bounds))
             {
                 Message = ShaperLocale.Get("panel.hold.point_far", SchemOperation.MaxFileOffsetReach);
                 Say?.Invoke(Message);
                 return;
             }
-            chosenSpot = new(cell, area with { Polygon = area.Polygon.ToArray() });
+            chosenSpot = new(cell, area.Bounds);
             Disarm();
             OpenPanel();
             Changed();
@@ -274,9 +312,9 @@ public sealed partial class ShaperPanel
     public ShaperArgs? WithHoldPoint(string op, ShaperArgs? args, SelectionWire? area)
     {
         // No lock: a brush's dab is sent from inside the dab gate's own.
-        if (chosenSpot is not { } spot || area is null || !SameArea(spot.Area, area) || args?.Get(ClipboardArgs.HoldKey) is not null) return args;
+        if (PointOn(area) is not { } point || args?.Get(ClipboardArgs.HoldKey) is not null) return args;
         bool takes = op is "copy" or "cut" || op == "schem" && args?.Get("action") == "save" && args.Get("clipboard") == "0";
-        return takes && ServerHoldsByPoint ? (args ?? new ShaperArgs()).Set(ClipboardArgs.HoldKey, spot.Cell) : args;
+        return takes && ServerHoldsByPoint ? (args ?? new ShaperArgs()).Set(ClipboardArgs.HoldKey, point) : args;
     }
 
     /// <summary>The point's row on the Copy and Cut pages: chosen in the world for the copy the marked area makes next.</summary>

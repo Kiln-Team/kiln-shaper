@@ -78,14 +78,14 @@ internal sealed class BlueprintDetailLayout
     public ShaperRect Name { get; }
     public ShaperRect Metadata { get; }
     public ShaperRect Picture { get; }
-    /// <summary>The button "Hold it by", beside "Place it" (in a row of its own under the buttons where the pane is too narrow for
-    /// two beside each other); none (no height) for a blueprint that can't be placed.</summary>
+    /// <summary>The button "Hold it by", beside "Place it" whatever else the page shows, so the other buttons keep their places. Where the
+    /// pane is too narrow for two beside each other it has a row of its own under them, together with the switches; else none (no height).</summary>
     public ShaperRect Hold { get; }
     /// <summary>The row under the buttons with the switch "Fit it to the ground"; none (no height) for a blueprint that can't be placed.</summary>
     public ShaperRect Fit { get; }
     /// <summary>The row under <see cref="Fit"/> with the switch "Line up with the last piece"; none (no height) for a blueprint that can't be placed.</summary>
     public ShaperRect LineUp { get; }
-    /// <summary>The small square button "Put it on the marked corner", at the right end of the first button's place ("Place it");
+    /// <summary>The small square button "Put it on the mark", at the right end of the first button's place ("Place it");
     /// none without it.</summary>
     public ShaperRect OnMark { get; }
     private readonly float actionTop, row, actionWidth, gap, split;
@@ -109,26 +109,26 @@ internal sealed class BlueprintDetailLayout
         Area = area;
         Grow = Math.Max(1, grow);
         count = actions;
-        holdBeside = fit && Wide(area.Width, unit);
+        holdBeside = (fit || mark) && Wide(area.Width, unit);
         columns = holdBeside ? 2 : ColumnsIn(actions, area.Width, unit);
         int rows = Rows(actions, area.Width, unit, holdBeside);
-        Unit = Math.Max(.001f, Math.Min(unit, area.Height / WordUnits(actions, area.Width, unit, Grow, fit)));
+        Unit = Math.Max(.001f, Math.Min(unit, area.Height / WordUnits(actions, area.Width, unit, Grow, fit, mark)));
         gap = 8 * Unit;
         actionWidth = Math.Max(1, (area.Width - (columns - 1) * gap) / columns);
         // More lines come out of the picture's room and never change Unit, which the lines were counted at.
-        float spare = Math.Max(0, area.Height - (WordUnits(actions, area.Width, unit, Grow, fit) + 48 * Grow) * Unit);
+        float spare = Math.Max(0, area.Height - (WordUnits(actions, area.Width, unit, Grow, fit, mark) + 48 * Grow) * Unit);
         NameLines = 1 + Math.Clamp((int)(spare / NameStep), 0, Math.Max(0, nameLines - 1));
         spare -= (NameLines - 1) * NameStep;
         MetadataLines = 2 + Math.Clamp((int)(spare / MetadataStep), 0, Math.Max(0, metadataLines - 2));
         Name = new(area.X, area.Y, area.Width, NameLines * NameStep);
         actionTop = Name.Bottom + 4 * Unit; row = RowUnits * Grow * Unit;
         float below = fit ? Action(actions - 1).Bottom : actionTop + rows * row, switchHeight = fit ? SwitchUnits * Unit : 0;
-        float high = fit ? ButtonUnits * Grow * Unit : 0;
+        float high = ButtonUnits * Grow * Unit;
         if (holdBeside) Hold = new(area.X + actionWidth + gap, actionTop, actionWidth, high);
-        else
+        else if (fit)
         {
             // in its own row, the same space apart as the buttons above
-            Hold = new(area.X, fit ? below + (RowUnits - ButtonUnits) * Grow * Unit : below, area.Width, high);
+            Hold = new(area.X, below + (RowUnits - ButtonUnits) * Grow * Unit, area.Width, high);
             below = Hold.Bottom;
         }
         Fit = new(area.X, below, area.Width, switchHeight);
@@ -152,9 +152,9 @@ internal sealed class BlueprintDetailLayout
         return (actions + columns - 1) / columns;
     }
     /// <summary>The units the name, the buttons and the metadata need at their own size.</summary>
-    public static float WordUnits(int actions, float width, float unit, float grow, bool fit = false)
+    public static float WordUnits(int actions, float width, float unit, float grow, bool fit = false, bool mark = false)
     {
-        bool holdBeside = fit && Wide(width, unit);
+        bool holdBeside = (fit || mark) && Wide(width, unit);
         return (66 + Rows(actions, width, unit, holdBeside) * RowUnits) * grow +
             (fit ? (holdBeside ? 0 : RowUnits * grow) + SwitchesUnits(grow) : 0);
     }
@@ -219,7 +219,7 @@ internal sealed class BlueprintDetailText
         this.fit = fit;
         float grow = Math.Max(1, textScale);
         // A short card shrinks its words with its rows (Unit); Kiln's Text size grows them and the rows with them (Grow).
-        float shrunk = new BlueprintDetailLayout(area, scale, actions, grow, fit: ground).Unit / scale;
+        float shrunk = new BlueprintDetailLayout(area, scale, actions, grow, fit: ground, mark: mark).Unit / scale;
         words = shrunk * textScale; small = shrunk * BlueprintTileLayout.Smallest;
         int first = Lines(from, GameTextStyle.UiSecondary, MetadataUnits, area.Width), second = Lines(holds, GameTextStyle.UiSecondary, MetadataUnits, area.Width);
         Layout = new(area, scale, actions, grow, Lines(name, GameTextStyle.UiSubsection, NameUnits, area.Width), first + second, ground, mark);

@@ -181,9 +181,13 @@ public sealed partial class ShaperPanel : IShaperPanel
     /// copy's own box takes the place of the server's, which is only as big as what changes.</summary>
     internal void DrawPreviewMarks(WorldCanvas world)
     {
-        var box = (armedTool as PanelTool)?.SetDownBox;
-        if (box is { } down) AimDrawer.SetDownBox(world, session.Grid, down);
-        if ((armedTool as PanelTool)?.SetDownPoint is { } held) AimDrawer.HoldPoint(world, session.Grid, held);
+        var tool = armedTool as PanelTool;
+        var box = tool?.SetDownBox;
+        if (box is { } down)
+        {
+            AimDrawer.SetDownBox(world, session.Grid, down);
+            if (tool!.SetDownPoint(down) is { } held) AimDrawer.HoldPoint(world, session.Grid, held);
+        }
         if (modeOn && PointSet is { } set) AimDrawer.HoldPoint(world, session.Grid, set);
         if (Marker is { } marker && (box is null || marker.Kind != PreviewMarkerKind.Box)) marker.Draw(world, propBounds.Read(marker.Template));
     }

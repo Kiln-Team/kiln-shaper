@@ -54,17 +54,17 @@ public sealed partial class ShaperPanel
         Section(ui, k, ShaperLocale.Get("panel.copy.heading"));
         DrawCopyHeld(ui, k);
         // two presses make half a turn; a mirror and a turn make the other mirror
-        RowButton[] turns =
+        // A card short of room has no lines for "Hold it by": it is one button after the turn buttons there, as on a Blueprint's page.
+        bool stepped = tightBody;
+        ReadOnlySpan<RowButton> turns =
         [
             new(ChipLabel(ShaperLocale.Get("panel.copy.turn_left"), "turn.left")),
             new(KeyLabel("turn.right", ShaperLocale.Get("panel.copy.turn_right"), "rotate")),
             new(KeyLabel("turn.mirror", ShaperLocale.Get("panel.copy.mirror"), "mirror")),
             new(ChipLabel(ShaperLocale.Get("panel.copy.upside_down"), "turn.over")),
+            stepped ? HoldStepper() : default,
         ];
-        // A card short of room has no lines for "Hold it by": it is one button after the turn buttons there, as on a Blueprint's page.
-        bool stepped = tightBody;
-        if (stepped) turns = [.. turns, HoldStepper()];
-        int turn = ButtonRow(ui, k, "copy.turn", turns, version: stepped ? 1 + (int)HeldBy * 4 + holdSide : 0);
+        int turn = ButtonRow(ui, k, "copy.turn", stepped ? turns : turns[..4], version: stepped ? 1 + (int)HeldBy * 4 + holdSide : 0);
         if (turn == 4) StepCopyHold();
         else if (turn >= 0) TurnCopy(turn);
         if (stepped) sparedBody += holdRowTall; // so the next frame still knows how tall the whole card would be

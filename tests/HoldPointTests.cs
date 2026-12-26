@@ -325,6 +325,48 @@ public sealed class HoldPointTests
     }
 
     [Theory]
+    [InlineData(HoldBy.Side, 25, 4, 50)]
+    [InlineData(HoldBy.Middle, 25, 4, 60)]
+    [InlineData(HoldBy.Own, 20, 4, 50)]
+    public void On_a_marked_area_a_click_on_the_lowest_corner_far_from_the_copy_is_no_click_on_the_copy(HoldBy by, int x, int y, int z)
+    {
+        using var rig = new Rig(new(0, 0, 0, 5, 3, 4), by == HoldBy.Own ? HoldBy.Side : by, by == HoldBy.Own ? new(1, new(1, 1, 2)) : null,
+            Marked(new(30, 9, 70), new(20, 4, 50)));
+        rig.OpenPaste();
+        Assert.True(rig.Panel.PasteOnMark());
+        // the cell its point is on counts as the copy, also after Q + wheel; the area's corner only where that is this cell
+        Assert.True(rig.Tool.TryWheel(40, KeyMods.None, vertical: true));
+        Assert.Equal(new CellPos(x, y, z), rig.Panel.PreviewInHand.SetDownAt);
+        Assert.Equal(by == HoldBy.Own, rig.Panel.PreviewInHand.IsAimedAt(new(20, 4, 50), null, new(.5, default)));
+    }
+
+    [Fact]
+    public void Another_choice_moves_the_lines_on_a_marked_area_at_once_to_where_the_next_preview_stands()
+    {
+        var copy = new CellBox(0, 0, 0, 5, 3, 4);
+        using var rig = new Rig(copy, marked: Marked(new(30, 9, 70), new(20, 4, 50)));
+        rig.OpenPaste();
+        Assert.True(rig.Panel.PasteOnMark());
+        rig.Answer();
+        // quicker than a preview is asked for: the lines go ahead of it, and only what was stopped at is asked for
+        int asked = rig.Session.Sent.Count;
+        foreach (var by in new[] { HoldBy.Middle, HoldBy.Corner, HoldBy.Side, HoldBy.Side })
+        {
+            rig.Panel.PickHold(by);
+            var (rule, at) = ((IAimLookTool)rig.Tool).AimLook.Down!.Value;
+            var drawn = rule.Box(at)!.Value;
+            Assert.Equal(rule.PointIn(11, 21) with { Y = 4 }, new CellPos(at.X - 20, at.Y, at.Z - 50)); // on that point of the area's floor
+            Assert.Equal(at, rule.PointAt(drawn));
+        }
+        Assert.Equal(asked + 1, rig.Session.Sent.Count);
+        var stopped = ((IAimLookTool)rig.Tool).AimLook.Down!.Value;
+        rig.Now += 1_000;
+        rig.Panel.Tick();
+        Assert.Equal(stopped.Item1.Box(stopped.Item2)!.Value.Min, rig.SentAt);
+        Assert.Equal(new CellPos(26, 4, 59), rig.SentAt); // the side on the player's right: x 30 is the area's last, z 60 its middle
+    }
+
+    [Theory]
     [InlineData(HoldBy.Side, -2, 0)]
     [InlineData(HoldBy.Middle, -2, -1)]
     [InlineData(HoldBy.Corner, 0, 0)]
@@ -449,6 +491,61 @@ public sealed class HoldPointTests
         Assert.Null(rig.Panel.PointSet);
     }
 
+    /// <summary>The Height slider beside the point, the wheel and Q + wheel change the area without marking another one.</summary>
+    [Theory] // the area is 20,4,50 to 30,9,70
+    [InlineData(22, 4, 52, "20,4,50", "30,20,70", true)]  // taller
+    [InlineData(22, 4, 52, "18,2,48", "32,11,72", true)]  // bigger all round
+    [InlineData(22, 4, 52, "20,4,50", "30,5,70", true)]   // lower, the point still in it
+    [InlineData(22, 9, 52, "20,4,50", "30,5,70", false)]  // lower than the point: it was on a part that is gone
+    [InlineData(22, 4, 52, "21,4,50", "31,9,70", true)]   // moved a cell
+    [InlineData(20, 4, 50, "21,4,50", "31,9,70", false)]  // moved off the point
+    [InlineData(17, 4, 50, "21,4,50", "31,9,70", true)]   // one beside the area was never in it, and stays
+    [InlineData(22, 4, 52, "31,4,50", "41,9,70", false)]  // as big, but nowhere on the old one: another area
+    [InlineData(22, 4, 52, "22,4,52", "40,9,80", false)]  // over a corner of it: another area
+    public void The_point_goes_on_with_an_area_that_is_only_changed(int x, int y, int z, string low, string high, bool stays)
+    {
+        static CellPos Cell(string text) => ShaperArgs.TryParseCell(text, out var at) ? at : throw new ArgumentException(text);
+        using var rig = new Rig(Size, marked: Marked(new(20, 4, 50), new(30, 9, 70)));
+        Assert.True(rig.Panel.ChoosePoint());
+        rig.Click(new(x, y, z));
+        var point = new CellPos(x, y, z);
+        Assert.Equal(point, rig.Panel.PointSet);
+        rig.Session.Selection = Marked(Cell(low), Cell(high));
+        // a copy sent before the panel's tick has heard of it
+        Assert.Equal(stays ? $"{x},{y},{z}" : null, rig.Panel.WithHoldPoint("copy", null, rig.Session.Selection.Selection)?.Get("hold"));
+        rig.Session.Changed();
+        rig.Panel.Tick();
+        Assert.Equal(stays ? point : null, rig.Panel.PointSet);
+    }
+
+    [Fact]
+    public void The_same_area_in_a_round_shape_keeps_the_point_and_no_area_forgets_it()
+    {
+        using var rig = new Rig(Size, marked: Marked(new(20, 4, 50), new(30, 9, 70)));
+        Assert.True(rig.Panel.ChoosePoint());
+        rig.Click(new(25, 4, 60));
+        var area = rig.Session.Selection;
+        rig.Session.Selection = area with { Selection = area.Selection! with { Shape = SelectionShape.Cylinder } };
+        rig.Session.Changed();
+        rig.Panel.Tick();
+        Assert.Equal(new CellPos(25, 4, 60), rig.Panel.PointSet);
+        // longer at one end, then shorter at the other: each step is the same area still
+        foreach (var next in new[] { Marked(new(20, 4, 50), new(40, 9, 70)), Marked(new(23, 4, 50), new(40, 9, 70)) })
+        {
+            rig.Session.Selection = next;
+            rig.Session.Changed();
+            rig.Panel.Tick();
+        }
+        Assert.Equal(new CellPos(25, 4, 60), rig.Panel.PointSet);
+        rig.Session.Selection = OneCorner(new(20, 4, 50)); // the first corner of the next area
+        rig.Session.Changed();
+        rig.Panel.Tick();
+        rig.Session.Selection = area;
+        rig.Session.Changed();
+        rig.Panel.Tick();
+        Assert.Null(rig.Panel.PointSet);
+    }
+
     [Fact]
     public void Ground_outside_the_area_chooses_the_cell_on_top_of_it()
     {
@@ -521,6 +618,19 @@ public sealed class HoldPointTests
         Assert.Equal([(HoldBy.Own, 0), (HoldBy.Side, 0), (HoldBy.Side, 1), (HoldBy.Side, 2), (HoldBy.Side, 3), (HoldBy.Middle, 0), (HoldBy.Corner, 0),
             (HoldBy.Own, 0)], seen);
         Assert.Equal(HoldBy.Side, rig.Session.HoldBy); // nothing of that was remembered
+    }
+
+    /// <summary>Such a server gives the Blueprint back without its point, so the page must not promise it.</summary>
+    [Fact]
+    public void On_a_server_that_keeps_no_points_a_Blueprints_page_says_what_it_will_be_held_by()
+    {
+        using var rig = new Rig(Size, HoldBy.Middle);
+        rig.Session.ServerCan = ServerCan.All & ~ServerCan.HoldPoint;
+        Assert.Equal(HoldBy.Middle, rig.Panel.CardHold(Card(point: true)));
+        rig.Panel.StepHold(Card(point: true));
+        rig.Panel.StepHold(Card(point: true));
+        Assert.Equal(HoldBy.Side, rig.Panel.CardHold(Card(point: true))); // Corner, then round again without "Own point"
+        Assert.Equal(HoldBy.Side, rig.Session.HoldBy);
     }
 
     [Fact]

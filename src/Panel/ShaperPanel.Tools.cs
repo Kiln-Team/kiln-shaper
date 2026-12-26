@@ -433,8 +433,8 @@ public sealed partial class ShaperPanel : IPreviewHost
         /// <summary>Where that one stands, the wheel's and R's last steps in it, though their preview is still on its way.</summary>
         internal CellBox? SetDownBox => SetDownPiece is not { } piece ? null
             : Placing ? piece.Box : Rule(draft.Parameters, offsetY, front, beside).Box(spot!.Value);
-        /// <summary>The cell it is held by, where one that was set down stands.</summary>
-        internal CellPos? SetDownPoint => SetDownBox is { } box ? Rule(draft.Parameters, offsetY, front, beside).PointAt(box) : null;
+        /// <summary>The cell it is held by, where it stands in <paramref name="box"/> (<see cref="SetDownBox"/>).</summary>
+        internal CellPos? SetDownPoint(in CellBox box) => Rule(draft.Parameters, offsetY, front, beside).PointAt(box);
         private bool Placing => previewId != 0 && panel.State.PreviewId == previewId && panel.State.Phase == PreviewPhase.Applying;
         /// <summary>What a click sets down now, for a copy that lines up with the last piece.</summary>
         internal KilnShaper.Preview.AimShape? LinesUp => draft.Operation == "paste" && panel.LinesUpWith is { } last ? Rule(null, offsetY, null, last) : null;
@@ -462,8 +462,17 @@ public sealed partial class ShaperPanel : IPreviewHost
         /// the other one was.</summary>
         internal void HeldChanged()
         {
-            lock (panel.gate) if (!panel.disposed) Changed();
+            lock (panel.gate)
+            {
+                if (panel.disposed) return;
+                // On a marked area each point has a cell of its own, and the lines go there at once, not when the preview does.
+                if (pinned is { } mark && OwnPreviewShown) spot = aimed = OnMark(mark, front);
+                Changed();
+            }
         }
+        // Where the point goes for what is marked. A marked area has it where the copy has it, whatever the copy's size is by now.
+        private CellPos OnMark((CellPos Corner, CellBox? Area) mark, ShaperFace? side) =>
+            mark.Area is { } area ? Rule(null, 0, side, null).OnArea(area) : mark.Corner;
         private static bool Same(PanelDraft a, PanelDraft b)
         {
             if (ReferenceEquals(a, b)) return true;
@@ -510,8 +519,7 @@ public sealed partial class ShaperPanel : IPreviewHost
             bool again = !anew && at == spot && (OwnPreviewShown || panel.askingChests || stays);
             var side = again ? front : Looks ? panel.SafeWedgeLook() : null;
             var last = pinned is not null ? null : again ? beside : panel.LinesUpWith; // the mark wins over lining up
-            // On the mark its point is on it, whatever its size is by now.
-            if (pinned is { } mark) at = mark.Area is { } area ? Rule(null, 0, side, null).OnArea(area) : mark.Corner;
+            if (pinned is { } mark) at = click = OnMark(mark, side);
             if (Lifted(at) is not { } cell) return false;
             if (draft.Operation is "wedge" or "arch")
             {

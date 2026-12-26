@@ -73,6 +73,31 @@ public sealed class ScreenPicturesTests
             s.Calm(); s.Stand(view, 161);
         }));
 
+    /// <summary>The mark of the point a copy is held by, on one that is set down and on the next one in the hand: each choice for a house,
+    /// and copies of one cell and of three by two.</summary>
+    private static IEnumerable<(string, bool, Action<ScreenStage>)> HeldAndSetDown()
+    {
+        foreach (var (name, by, presses) in new[] { ("side", KilnShaper.Preview.HoldBy.Side, 0), ("side-right", KilnShaper.Preview.HoldBy.Side, 1),
+            ("middle", KilnShaper.Preview.HoldBy.Middle, 1), ("corner", KilnShaper.Preview.HoldBy.Corner, 1), ("own", KilnShaper.Preview.HoldBy.Own, 0) })
+            yield return ("13zd-set-down-and-held-" + name, false, s =>
+            {
+                s.ModeOn(); s.MarkArea(); s.House();
+                if (by == KilnShaper.Preview.HoldBy.Own) s.ChooseSpot(ScreenStage.House0);
+                s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Pick("copy", "copy.paste");
+                for (int i = 0; i < presses; i++) s.Do(p => p.PickHold(by));
+                s.SetDownThenHold(new(5, 29, -1), new(5.5f, 20, 14), new(1.25, 20, 12.75), new(11.25, 20, 14.75));
+            });
+        foreach (var (name, far) in new[] { ("one-cell", new CellPos(-2, 40, 23)), ("three-by-two", new CellPos(0, 41, 23)) })
+            foreach (var by in new[] { KilnShaper.Preview.HoldBy.Side, KilnShaper.Preview.HoldBy.Middle, KilnShaper.Preview.HoldBy.Corner })
+                yield return ($"13ze-small-{name}-{KilnShaper.Preview.HoldChoice.Word(by)}", false, s =>
+                {
+                    s.ModeOn(); s.House(); s.MarkCells(new(-2, 40, 23), far);
+                    s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Pick("copy", "copy.paste");
+                    if (by != KilnShaper.Preview.HoldBy.Side) s.Do(p => p.PickHold(by));
+                    s.SetDownThenHold(new(1.5f, 22, 7), new(1.6f, 20.2f, 11), new(.75, 20, 11.25), new(2.75, 20, 11.25));
+                });
+    }
+
     private static IEnumerable<(string Name, Action<ScreenStage> Scene)> Scenes(bool starredOnly)
     {
         (string Name, bool Starred, Action<ScreenStage> Scene)[] all =
@@ -211,7 +236,7 @@ public sealed class ScreenPicturesTests
             ("40i-goo-replace", true, s => { s.ModeOn(); s.MarkCells(new(-4, 40, 22), new(10, 47, 31)); s.Calm(); s.Open("fill"); s.Tile("fill", "fill.replace"); s.Do(p => p.ApplyTerrainSample(new(16, Tools.GroundNames.Get(16), "Ground", default, default))); }),
             ("40j-goo-hand", true, s => { s.ModeOn(); s.Calm(); s.Pick("ground", "ground.paint"); s.Do(p => p.ApplyTerrainSample(new(34, Tools.GroundNames.Get(34), "Ground", default, default))); }),
             ("40k-goo-side-swap", true, s => { s.ModeOn(); s.Calm(); s.Pick("ground", "ground.replace"); s.Do(p => { p.ApplyTerrainSample(new(49, Tools.GroundNames.Get(49), "Ground", default, default)); p.SetMaterial(7); }); }),
-            .. BigGrids(),
+            .. BigGrids(), .. HeldAndSetDown(),
             ("18-area-curve", true, s => { s.ModeOn(); s.Pick("area", "area.curve"); s.Run(600); s.CurvePoints(); s.Calm(); s.Open("area"); }),
             ("19-history", true, s => { s.Edits(); s.ModeOn(); s.Calm(); s.Open("history"); }),
             ("19c-history-stopped", true, s => { s.Edits(); s.Stopped("undo"); s.ModeOn(); s.Calm(); s.Open("history"); s.Run(600); s.Do(p => p.StepHistory("undo")); }),
@@ -349,6 +374,7 @@ internal sealed unsafe class ScreenStage : IDisposable
     {
         config.Value.ShowBlockGrid = false;
         config.Value.LineUpPieces = false;
+        config.Value.HoldBy = "side";
         server = new ScreenServer { Script = MadeUp.Answer };
         for (int z = 0; z < 70; z++) for (int x = -40; x < 50; x++) for (int y = 34; y < 40; y++)
             server.World.Cells[new CellPos(x, y, z)] = new Voxel((ushort)(3 | 0xFF00));
@@ -383,6 +409,7 @@ internal sealed unsafe class ScreenStage : IDisposable
         frames?.Dispose();
         config.Value.ShowBlockGrid = false;
         config.Value.LineUpPieces = false;
+        config.Value.HoldBy = "side";
         gallery?.Dispose();
         client?.Dispose();
         client = null;
@@ -451,6 +478,15 @@ internal sealed unsafe class ScreenStage : IDisposable
         ScreenLibrary.Camera(eye, to, 60, Ground);
         aim = new CrosshairTargetSource.CrosshairSample(true, false, hit, Vector3.UnitY);
         if (client is not null) Run(200);
+    }
+
+    /// <summary>A click at <paramref name="first"/>, then the crosshair on <paramref name="next"/> in the same view.</summary>
+    public void SetDownThenHold(Vector3 eye, Vector3 to, WorldPosition first, WorldPosition next)
+    {
+        LookFrom(eye, to, first);
+        Click(ShaperInput.Left);
+        Run(800);
+        LookFrom(eye, to, next);
     }
 
     public void ClearArea() { On(() => client!.Send("sel", new ShaperArgs().Set("#0", "clear"))); Run(200); }

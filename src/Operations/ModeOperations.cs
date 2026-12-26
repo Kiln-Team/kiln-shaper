@@ -147,6 +147,7 @@ public sealed class HelpOperation(Server.ShaperServices services) : ShaperOperat
                 entries.Add(ShaperLocale.In(language, "chat.help.wand"));
             if (action.Id == "schem")
                 entries.Add(ShaperLocale.In(language, "chat.help.blueprints"));
+            if (action.Id is "copy" or "cut" or "schem") entries.Add(ShaperLocale.In(language, "chat.help.hold"));
         }
         else return No(RefusalCode.BadArguments, ShaperLocale.In(language, "chat.help.unknown_topic"));
         var pages = Pack(entries, language);
