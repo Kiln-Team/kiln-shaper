@@ -455,7 +455,7 @@ Type that after `//paste`, and the lowest corner of your copy goes exactly there
 place in metres, from a map for example, type `x= y= z=` instead. `//pos1` and `//pos2` take both too. Without typing: mark the spot and
 press **Put its side on the mark** (or its middle, corner or point, as you hold it) on the Paste page, and the preview
 stands with that spot on the mark. Choose **Corner** for the way it worked before 1.15.0. With a whole area marked,
-**Side** lines up the middles of the matching sides at floor level. **Middle** lines up the centres of the two floors.
+**Side** lines up the middles of the matching sides at floor level. **Middle** lines up the middles of the two floors.
 When the middle falls between cells, Shaper picks the one nearer the lowest corner. **Corner** and **Own point** go
 to the area's lowest corner. Look from anywhere, turn or lift the preview, and press <kbd>Enter</kbd>.
 You can also type `hold=x,y,z` in world cells on `//copy`, `//cut` or `//bp save` from a marked area.

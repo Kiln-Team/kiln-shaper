@@ -4,7 +4,7 @@
 
 Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.
 
-- **Hold it by** on the Paste page and beside a Blueprint picks the spot that goes where you point. Choose **Side** for the middle of the side toward you, **Middle** for the centre of the floor, **Corner** for the lowest corner or **Own point** for a spot you chose. Press **Side** again for the other sides. If the middle falls between cells, Shaper picks the one nearer the lowest corner.
+- **Hold it by**, new on the Paste page and beside a Blueprint, picks the spot of the build that goes where you point. Choose **Side** for the middle of the side toward you, as before, **Middle** for the middle of its floor, **Corner** for its lowest corner or **Own point** for a spot you chose. Press **Side** again for the other sides. If the middle falls between cells, Shaper picks the one nearer the lowest corner.
 - The mark button puts that same spot on the mark. With Side that is now the middle of the side toward you, no longer the lowest corner: pick Corner once for that, and Shaper remembers it.
 - Give a build a point of its own: mark its area, press **Choose it** on the Copy page or under Save Blueprint, and click the spot. The next copy, cut or Blueprint takes it along, also to the players you share it with.
 - A gold diamond in a small ring shows the spot in the world, and <kbd>R</kbd> and <kbd>M</kbd> turn and mirror the build round it.
