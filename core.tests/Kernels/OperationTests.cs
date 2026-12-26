@@ -42,6 +42,18 @@ public class OperationTests
     }
 
     [Fact]
+    public void AThickFloorIsTheSelectionsLowestLayersAndNeverMore()
+    {
+        var v = new CellVolume(Box);
+        var two = EditOperations.Floor(v, All, CellMask.All, Stone, 2);
+        Assert.Equal(18, two.Count);
+        Assert.All(two, c => Assert.InRange(c.Position.Y, 0, 1));
+        Assert.Equal(27, EditOperations.Floor(v, All, CellMask.All, Stone, 32).Count);
+        Assert.Equal(18, EditOperations.Masonry(v, All, CellMask.All, Stone, MasonryKind.BoxFloor, floorLayers: 2).Count);
+        Assert.Throws<ArgumentOutOfRangeException>(() => EditOperations.Floor(v, All, CellMask.All, Stone, 0));
+    }
+
+    [Fact]
     public void HollowKeepsShellAndCanHaveMultipleLayers()
     {
         Exact(EditOperations.Hollow(Full(), All, CellMask.All, 1), new CellPos(1, 1, 1));

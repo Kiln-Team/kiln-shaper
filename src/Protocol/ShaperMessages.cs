@@ -156,8 +156,10 @@ public enum ServerCan : uint
     /// <summary>It keeps a point the player chose to hold a copy or Blueprint by (<c>hold=x,y,z</c>,
     /// <see cref="ShaperProtocol.CopyHoldKey"/>).</summary>
     HoldPoint = 16,
+    /// <summary>A floor is as thick as asked (<see cref="Panel.ShaperToolIds.FloorThickness"/>). Before, always one cell.</summary>
+    ThickFloors = 32,
     /// <summary>All this version makes.</summary>
-    All = AimedShapes | FollowsGround | NumberedBrushes | AreaGround | HoldPoint,
+    All = AimedShapes | FollowsGround | NumberedBrushes | AreaGround | HoldPoint | ThickFloors,
 }
 
 /// <summary>Server to client: what this player may do. Sent after <see cref="ShaperHello"/> and whenever the

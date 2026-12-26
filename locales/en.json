@@ -52,6 +52,8 @@
     "fine_turn": "Fine turn",
     "mirror": "Mirror",
     "size": "Size",
+    // Shift and the lift key held with the wheel: a shape's height
+    "taller_flatter": "Taller or flatter",
     "strength": "Strength",
     // the lift key held with the wheel
     "lift": "Up / down",
@@ -561,6 +563,8 @@
     },
     "shapes": {
       "fit_area": "Fit the marked area",
+      // a floor in the marked area, set thicker than the area is high: {0} the area's height in cells
+      "floor_area_low": "The marked area is only {0} high. Raise its height for a thicker floor.",
       "arch_open": "Open the wall",
       // the Wedge's card: which side is low
       "wedge_low_side": "Low side",
@@ -801,8 +805,10 @@
       "size": "{0} · size {1}",
       // after panel.strip.size: {0} the height in cells
       "height": " · height {0}",
-      // the Thick line: {1} its thickness in cells
+      // the Thick line, and after a floor's panel.strip.size: {1} the thickness in cells
       "thick": "{0} · thickness {1}",
+      // on the tool strip, a floor: {0} its thickness in cells
+      "layers": "{0} thick",
       "click_hint": "click for a preview, click it again or press {0} to make it",
       // {0} tool name ("Clear cube"), {1} cube edge in cells
       "clearcube": "{0} · {1} × {1} × {1}",
@@ -2353,7 +2359,7 @@
     },
     "floor": {
       "name": "Floor",
-      "usage": "floor <material or mix>"
+      "usage": "floor <material or mix> [thickness=<cells>]"
     },
     "help": {
       "name": "Help",
@@ -2406,7 +2412,7 @@
     },
     "masonry": {
       "name": "Masonry",
-      "usage": "masonry <material or mix> [solid|walls|floor|round|roundwalls|roundfloor] [anchor=x,y,z]",
+      "usage": "masonry <material or mix> [solid|walls|floor|round|roundwalls|roundfloor] [thickness=<floor cells>] [anchor=x,y,z]",
       "bad_anchor": "The anchor is a cell like 10,4,-3.",
       // {0} the word the player typed
       "bad_kind": "\"{0}\" isn't a masonry shape."

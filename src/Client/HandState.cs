@@ -78,6 +78,8 @@ public enum HandKeys
     PickUpAgain = 128,
     /// <summary>A prop: turned in fine steps, on the strength keys.</summary>
     FineTurn = 256,
+    /// <summary>Held with Shift, the height key and the wheel: taller or flatter; a floor's thickness.</summary>
+    Tall = 512,
 }
 
 public enum HandMaterialKind
@@ -128,6 +130,8 @@ public readonly record struct HandTool(HandKind Kind, string Id, string Name)
     /// one, or not known (nothing copied, a server that doesn't say).</summary>
     public CellBox? Extent { get; init; }
     public int? Height { get; init; }
+    /// <summary>How thick a floor is, in cells; null for everything else.</summary>
+    public int? Thickness { get; init; }
     /// <summary>0 to 1.</summary>
     public double? Strength { get; init; }
     /// <summary>Cells above (below) the aim.</summary>
@@ -257,6 +261,7 @@ public sealed class HandState
         HandKeys.Mirror => Shortcuts.Named("mirror"),
         HandKeys.Size => Shortcuts.NamedPair("grow", "shrink", ShaperLocale.Get("wheel_keys.size")),
         HandKeys.Lift => Shortcuts.Named("height"),
+        HandKeys.Tall => Shortcuts.Named("height") is { } held ? "Shift + " + held : null,
         HandKeys.Distance => Shortcuts.NamedPair("up", "down", ShaperLocale.Get("wheel_keys.direction")),
         HandKeys.Strength or HandKeys.FineTurn => Shortcuts.NamedPair("stronger", "weaker", ShaperLocale.Get("wheel_keys.strength")),
         HandKeys.TakeMaterial => Shortcuts.Named("sample"),

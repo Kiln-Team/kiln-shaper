@@ -116,6 +116,7 @@ public sealed partial class ShaperPanel
             case HandKind.Shape or HandKind.Brush when tool.Size is { } radius && tool.Id != "line": // (the Thick line's size is its thickness)
                 facts.Add(new(Cells(KilnShaper.Preview.BrushFootprint.Across(radius), "across")));
                 if (tool.Height is { } high) facts.Add(new(ShaperLocale.Get("panel.strip.high", high), SpareHeight));
+                if (tool.Thickness is { } thick) facts.Add(new(ShaperLocale.Get("panel.strip.layers", thick), SpareHeight));
                 break;
             // A tool that says its values itself (a Curve, an Outline, a prop being moved).
             default:

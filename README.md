@@ -143,6 +143,7 @@ Shaper mode; the hotbar doesn't scroll and your weapon isn't drawn.
 | Wheel | Push or pull the side of the area you look at. An area marked flat grows up first. With no area yet, or with something in your hand: move the aim point nearer or farther (2 to 64 m) |
 | <kbd>Shift</kbd> + wheel | Grow or shrink the area on every side. With a brush or a shape in your hand: its size |
 | <kbd>Q</kbd> + wheel | Move the area up or down. With something in your hand: its height |
+| <kbd>Shift</kbd> + <kbd>Q</kbd> + wheel | With a [shape](#shapes) in your hand: taller or flatter. With a floor: its thickness |
 | <kbd>Alt</kbd> + wheel | A brush's strength. With a prop in your hand: [turn it](#turn-an-object) 5°, with <kbd>Shift</kbd> 1° |
 | <kbd>Ctrl</kbd> + wheel | The next or previous tool of the same kind |
 | Hold <kbd>Tab</kbd> | [The tool ring](#the-tool-ring-and-the-cards). A quick tap keeps it open for clicks |
@@ -368,6 +369,10 @@ in one change counts the whole row. If a row fails or you stop it halfway, what 
 Shapes go where you aim, or fill the area you marked with **Fit the marked area**. **Thick line** goes from one point to
 another: left click where it starts, then where it ends.
 
+<kbd>Shift</kbd> + <kbd>Q</kbd> + wheel makes a shape **taller or flatter**, one cell a step, in your hand or set down,
+without opening its card. A floor has a **Thickness** instead, 1 to 32 cells, on its card and on the same keys: it grows
+upward from the cell you aim at, and in a marked area from the area's lowest layer, never past the area.
+
 **Wedge** is a ramp: nothing at its low side, full height at the back, as wide as the area. **Face me** turns the low side
 toward you; or pick north, east, south or west, and <kbd>R</kbd> turns it a quarter while you aim. **Free** climbs evenly
 to the back. **15°, 30°, 45°** or **60°** keeps that angle and runs flat to the back once it is at full height. Ground
@@ -500,8 +505,8 @@ A mix gives weights: `stone:3,dirt:1`. **Masks** pick which cells change: `mask=
 | Group | Commands |
 |---|---|
 | **Select** | `//pos1 [x y z in cells or x= y= z= in metres]` · `//pos2` (the same) · `//sel [clear\|box\|sphere\|ellipsoid\|cylinder\|outline\|curve [round\|flat]] [keep]` · `//polygon [add [x y z]\|undo\|finish\|clear]` · `//curve [add [x y z]\|undo\|move [x y z]\|close\|open\|round\|flat\|thicker\|thinner\|clear] [radius=] [width=] [height=] [size=]` · `//wand [mode\|off]` · `//expand <cells> [up\|down\|north\|south\|east\|west\|all]` · `//contract <cells> [direction\|all]` · `//shift <cells> [direction]` · `//plan [on\|off\|toggle\|center\|reset]` |
-| **Fill** | `//set <material or mix> [mask=...] [props=no] [confirm]` · `//replace <from material> <material or mix or water>` · `//fill <material> <radius> [depth]` · `//walls`, `//outline`, `//floor`, `//ceiling`, `//overlay <material>` · `//hollow [wall thickness]` · `//tapestry <material> [from=<material>]` · `//excavate [ground\|blocks\|all] [props=no] [confirm]` · `//clearcube [size] [height=] [anchor=bottom\|center] [at=x,y,z] [props=no] [confirm]` |
-| **Shapes** | In your area, or `radius` around its middle: `//sphere <material> [radius]` · `//hollowsphere <material> [radius] [thickness=]` · `//ellipsoid`, `//cyl`, `//cone`, `//pyramid <material> [radius] [height]` · `//wedge <material> [radius] [height] [facing=n\|e\|s\|w] [angle=free or 1 to 89]` · `//arch <material> [radius] [height] [thickness=] [facing=n\|e\|s\|w\|me] [depth=] [open=yes] [props=no] [confirm]` (`open=yes` empties the space under it) · `//line <material> [thickness=] [start=x,y,z end=x,y,z]` (as thick as you set it, also past the edge of the marked box) · `//masonry <material> [solid\|walls\|floor\|round\|roundwalls\|roundfloor] [anchor=x,y,z]` (with an anchor it stands on that cell instead) |
+| **Fill** | `//set <material or mix> [mask=...] [props=no] [confirm]` · `//replace <from material> <material or mix or water>` · `//fill <material> <radius> [depth]` · `//walls`, `//outline`, `//floor <material> [thickness=]`, `//ceiling`, `//overlay <material>` · `//hollow [wall thickness]` · `//tapestry <material> [from=<material>]` · `//excavate [ground\|blocks\|all] [props=no] [confirm]` · `//clearcube [size] [height=] [anchor=bottom\|center] [at=x,y,z] [props=no] [confirm]` |
+| **Shapes** | In your area, or `radius` around its middle: `//sphere <material> [radius]` · `//hollowsphere <material> [radius] [thickness=]` · `//ellipsoid`, `//cyl`, `//cone`, `//pyramid <material> [radius] [height]` · `//wedge <material> [radius] [height] [facing=n\|e\|s\|w] [angle=free or 1 to 89]` · `//arch <material> [radius] [height] [thickness=] [facing=n\|e\|s\|w\|me] [depth=] [open=yes] [props=no] [confirm]` (`open=yes` empties the space under it) · `//line <material> [thickness=] [start=x,y,z end=x,y,z]` (as thick as you set it, also past the edge of the marked box) · `//masonry <material> [solid\|walls\|floor\|round\|roundwalls\|roundfloor] [thickness=] [anchor=x,y,z]` (`thickness=` for a floor; with an anchor it stands on that cell instead) |
 | **Ground** | `//smooth [strength 0.01-1] [fragments=yes]` · `//flatten [height]` · `//raise [cells] [material=]` · `//lower [cells]` · `//path <material or mix> [width=] [depth=] [clear=]` (along your Curve) |
 | **Water** | `//set water` (your area) · `//replace <from material> water` · `//fill water [radius] [depth]` (the hole around you) · `//drain [radius]` (your area, or a circle around you). `//set air` leaves water alone |
 | **Brushes** | `//brush [new] <add\|dig\|smooth\|paint\|flatten\|replace> <size> [strength 0-1] [material] [from=<material>] [edge=firm\|fading\|soft]` (the size is the radius in cells; it sets up the Shaper Brush you hold, `new` gives you another) |

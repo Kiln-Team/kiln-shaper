@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kiln;
 using KilnShaper.Core.Ops;
 
@@ -66,9 +67,15 @@ public static class ShapeChoices
         new("masonry", "tools.shapes.variants.round_floor", Masonry: MasonryKind.RoundFloor)
     ];
 
-    /// <summary>A floor (<paramref name="kind"/>: a masonry shape's kind): one row, whatever the height says.</summary>
+    /// <summary>A floor (<paramref name="kind"/>: a masonry shape's kind): as high as it is thick, whatever the height says.</summary>
     public static bool IsFloor(string operation, string? kind) =>
         operation == "masonry" && kind is nameof(MasonryKind.BoxFloor) or nameof(MasonryKind.RoundFloor);
+
+    /// <summary>How thick a floor's request says it is: one cell when it says nothing (a server that knows no thickness is sent
+    /// nothing), never more than the slider goes.</summary>
+    public static int FloorLayers(IReadOnlyDictionary<string, string>? parameters) =>
+        int.TryParse(parameters?.GetValueOrDefault(ShaperToolIds.FloorThickness), NumberStyles.Integer, CultureInfo.InvariantCulture, out int layers)
+            ? Math.Clamp(layers, 1, Ops.FloorLayers.Most) : 1;
 
     /// <summary>Whether an aimed shape has a height of its own: not the balls (as high as they are wide), a line or a floor.</summary>
     public static bool HasHeight(string operation, string? kind) =>

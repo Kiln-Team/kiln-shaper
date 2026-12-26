@@ -50,7 +50,19 @@ public static class EditOperations
         Set(volume, selection, mask.And(new((_, p, _) => Boundary(selection, p, 1))), pattern);
     /// <summary>Writes cells on the selection's lower boundary.</summary>
     public static List<CellChange> Floor(CellVolume volume, Selection selection, CellMask mask, ICellPattern pattern) =>
-        Set(volume, selection, mask.And(new((_, p, _) => !selection.ContainsOffset(p, new CellPos(0, -1, 0)))), pattern);
+        Floor(volume, selection, mask, pattern, 1);
+    /// <summary>A floor <paramref name="layers"/> cells thick: the selection's lower boundary and the cells above it, never past
+    /// the selection.</summary>
+    public static List<CellChange> Floor(CellVolume volume, Selection selection, CellMask mask, ICellPattern pattern, int layers)
+    {
+        if (layers <= 0) throw new ArgumentOutOfRangeException(nameof(layers));
+        return Set(volume, selection, mask.And(new((_, p, _) =>
+        {
+            for (int below = 1; below <= layers; below++)
+                if (!selection.ContainsOffset(p, new CellPos(0, -below, 0))) return true;
+            return false;
+        })), pattern);
+    }
     /// <summary>Writes cells on the selection's upper boundary.</summary>
     public static List<CellChange> Ceiling(CellVolume volume, Selection selection, CellMask mask, ICellPattern pattern) =>
         Set(volume, selection, mask.And(new((_, p, _) => !selection.ContainsOffset(p, new CellPos(0, 1, 0)))), pattern);
@@ -208,8 +220,10 @@ public static class EditOperations
     }
     /// <summary>Builds only in air, fitting the chosen box/cylinder to the selection bounds, not its previous geometry.
     /// An optional occupied surface cell anchors the shape's low corner immediately above it;
-    /// anchoring occurs before clipping and masks. Round variants replace the footprint with an elliptical cylinder.</summary>
-    public static List<CellChange> Masonry(CellVolume volume, Selection selection, CellMask mask, ICellPattern pattern, MasonryKind kind, CellPos? surfaceAnchor = null)
+    /// anchoring occurs before clipping and masks. Round variants replace the footprint with an elliptical cylinder.
+    /// <paramref name="floorLayers"/>: how thick a floor is, from the box's lowest row up.</summary>
+    public static List<CellChange> Masonry(CellVolume volume, Selection selection, CellMask mask, ICellPattern pattern, MasonryKind kind, CellPos? surfaceAnchor = null,
+        int floorLayers = 1)
     {
         if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
         if (surfaceAnchor is { } anchor)
@@ -222,7 +236,7 @@ public static class EditOperations
         return kind switch
         {
             MasonryKind.BoxWalls or MasonryKind.RoundWalls => Walls(volume, selection, targets, pattern),
-            MasonryKind.BoxFloor or MasonryKind.RoundFloor => Floor(volume, selection, targets, pattern),
+            MasonryKind.BoxFloor or MasonryKind.RoundFloor => Floor(volume, selection, targets, pattern, floorLayers),
             _ => Set(volume, selection, targets, pattern)
         };
     }

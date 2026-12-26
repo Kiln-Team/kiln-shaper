@@ -523,6 +523,7 @@ public sealed partial class ShaperPanel
         if (TakesSide(v)) p[ShaperToolIds.Direction] = Direction(false); // its side is fixed from here on
         if (v.Op == "brush") { p[ShaperToolIds.Kind] = v.Value ?? "add"; p["falloff"] = brushFalloff; }
         if (v.Op == "masonry") p[ShaperToolIds.Kind] = v.Value ?? "BoxSolid";
+        if (ThickensFloors && ShapeChoices.IsFloor(v.Op, v.Value)) p[ShaperToolIds.FloorThickness] = N(Math.Clamp(thickness, 1, Ops.FloorLayers.Most));
         if (fromMaterial is { } from && (v.Op is "replace" or "tapestry" || v.Op == "brush" && v.Value == "replace")) p[ShaperToolIds.From] = from.ToString(CultureInfo.InvariantCulture);
         if (useSelectionSize && v.Kind == JobKind.Aimed && IsShape(v)) { p.Remove(ShaperToolIds.Radius); p.Remove(ShaperToolIds.Size); p.Remove(ShaperToolIds.Height); }
         // Water: Fill sends material=water (the server's water.set); Drain empties the marked area, so no radius (a radius

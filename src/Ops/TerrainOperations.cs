@@ -373,8 +373,20 @@ public sealed class TapestryOperation : KernelOperation
     }
 }
 
+/// <summary>How thick a floor is asked to be: the card's <see cref="Ids.FloorThickness"/>, or a typed <c>thickness=</c>. The card's
+/// <see cref="Ids.Thickness"/> is another tool's number that every client sends along, so from a card it counts for nothing.</summary>
+internal static class FloorLayers
+{
+    /// <summary>As far as the card's slider goes.</summary>
+    public const int Most = 32;
+
+    public static bool Read(OperationContext ctx, out int layers, out string? error) =>
+        KernelArgs.Int(ctx, ctx.Caller.FromCommand && ctx.Args.Has(Ids.Thickness) ? Ids.Thickness : Ids.FloorThickness, -1, 1, 1, Most, out layers, out error);
+}
+
 /// <summary><c>masonry &lt;pattern&gt; [kind]</c>: builds a box or round room shape in the empty cells of the selection:
 /// <c>BoxSolid</c>, <c>BoxWalls</c>, <c>BoxFloor</c>, <c>RoundSolid</c>, <c>RoundWalls</c>, <c>RoundFloor</c>.
+/// A floor is one cell thick, or <c>thickness=</c> cells from the selection's lowest row up.
 /// <c>anchor=x,y,z</c> builds it, the size of the selection, with its lowest corner on top of that filled cell instead.</summary>
 public sealed class MasonryOperation : KernelOperation
 {
@@ -385,7 +397,7 @@ public sealed class MasonryOperation : KernelOperation
     public override string DisplayName => "Masonry";
 
     /// <inheritdoc/>
-    public override string Usage => "masonry <material or mix> [solid|walls|floor|round|roundwalls|roundfloor] [anchor=x,y,z]";
+    public override string Usage => "masonry <material or mix> [solid|walls|floor|round|roundwalls|roundfloor] [thickness=<floor cells>] [anchor=x,y,z]";
 
     /// <inheritdoc/>
     /// <remarks>Each kind has a tile of its own ("Solid box", "Round walls").</remarks>
@@ -414,12 +426,14 @@ public sealed class MasonryOperation : KernelOperation
             if (ShaperArgs.TryParseCell(a, out var c)) anchor = new SCellPos(c.X, c.Y, c.Z);
             else error ??= ShaperLocale.In(ctx.Language, "ops.masonry.bad_anchor");
         }
+        int layers = 1;
+        if (error is null && kind is MasonryKind.BoxFloor or MasonryKind.RoundFloor) FloorLayers.Read(ctx, out layers, out error);
         if (pattern is null || mask is null || kind is not { } k || error is not null)
         {
             refusal = OperationOutcome.Refused(RefusalCode.BadArguments, error ?? (kind is null ? ShaperLocale.In(ctx.Language, "ops.masonry.bad_kind", word) : OperationText.Usage(this, ctx.Language)));
             return null;
         }
-        return new KernelCall((v, s) => EditOperations.Masonry(v, s, mask, pattern, k, anchor)) { Slices = true };
+        return new KernelCall((v, s) => EditOperations.Masonry(v, s, mask, pattern, k, anchor, layers)) { Slices = true };
     }
 
     /// <remarks>On an anchor it stands beside the selection: read, checked and written there.</remarks>

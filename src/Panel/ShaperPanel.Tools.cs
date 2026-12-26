@@ -244,7 +244,7 @@ public sealed partial class ShaperPanel : IPreviewHost
         public HandTool? InHand => Said();
         // What the tool says of itself (the Wedge with its slope readout), made when the draft, the lift, the player's copy, their keys or
         // the language change (never per tick). One reference, so no thread sees one draft with another's words.
-        private sealed record Line(PanelDraft Of, int Lift, CellBox? Copy, ShortcutMap Keys, string Language, bool Turns, bool Takes, HandTool Is);
+        private sealed record Line(PanelDraft Of, int Lift, CellBox? Copy, ShortcutMap Keys, string Language, bool Turns, bool Takes, bool Thickens, HandTool Is);
         private Line? line;
         private HandTool Said()
         {
@@ -255,12 +255,13 @@ public sealed partial class ShaperPanel : IPreviewHost
             string language = HandWords.Language;
             bool turns = now.Operation == "wedge" || now.Operation == "arch" && panel.AimsShapes;
             bool takes = (panel.session.Grant.Tabs & ShaperTabs.Brush) != 0; // the middle button's own right
-            if (Volatile.Read(ref line) is { } kept && ReferenceEquals(kept.Of, now) && kept.Lift == lift && kept.Copy == copy && ReferenceEquals(kept.Keys, keys) && kept.Language == language && kept.Turns == turns && kept.Takes == takes)
+            bool thickens = panel.ThickensFloors;
+            if (Volatile.Read(ref line) is { } kept && ReferenceEquals(kept.Of, now) && kept.Lift == lift && kept.Copy == copy && ReferenceEquals(kept.Keys, keys) && kept.Language == language && kept.Turns == turns && kept.Takes == takes && kept.Thickens == thickens)
                 return kept.Is;
             var made = Describe(now) with { Click = ClickHint, Lift = lift, Extent = copy };
             if (turns) made = made with { Keys = made.Keys | HandKeys.Turn };
             if (takes && made.Material.Kind != HandMaterialKind.None) made = made with { Keys = made.Keys | HandKeys.TakeMaterial };
-            Volatile.Write(ref line, new(now, lift, copy, keys, language, turns, takes, made));
+            Volatile.Write(ref line, new(now, lift, copy, keys, language, turns, takes, thickens, made));
             return made;
         }
         private HandTool Describe(PanelDraft shown)
@@ -280,15 +281,44 @@ public sealed partial class ShaperPanel : IPreviewHost
                     Keys = HandKeys.Size | HandKeys.Lift,
                 };
             bool wedge = shown.Operation == "wedge", high = ShapeChoices.HasHeight(shown.Operation, p?.GetValueOrDefault(ShaperToolIds.Kind));
+            int? layers = Layers(shown);
+            string sized = ShaperLocale.Get("panel.strip.size", name, p?.GetValueOrDefault("radius") ?? "4") +
+                (high ? ShaperLocale.Get("panel.strip.height", p?.GetValueOrDefault("height") ?? "8") : "");
             return new(HandKind.Shape, shown.Operation, name)
             {
-                Summary = wedge ? WedgeSummary(shown) : ShaperLocale.Get("panel.strip.size", name, p?.GetValueOrDefault("radius") ?? "4") +
-                    (high ? ShaperLocale.Get("panel.strip.height", p?.GetValueOrDefault("height") ?? "8") : ""),
+                Summary = wedge ? WedgeSummary(shown) : layers is { } thick ? ShaperLocale.Get("panel.strip.thick", sized, thick) : sized,
                 Size = p is null ? 4 : ShaperToolText.Number(p, "radius", 4),
                 Height = high ? p is null ? 8 : (int)ShaperToolText.Number(p, "height", 8) : null,
+                Thickness = layers,
                 Material = HandMaterial.Of(p),
-                Keys = HandKeys.Size | HandKeys.Lift,
+                Keys = HandKeys.Size | HandKeys.Lift | (high || layers is not null ? HandKeys.Tall : 0),
             };
+        }
+        // A floor's thickness, where the server makes it that thick; any other shape has none here.
+        private int? Layers(PanelDraft shown) =>
+            panel.ThickensFloors && ShapeChoices.IsFloor(shown.Operation, shown.Parameters?.GetValueOrDefault(ShaperToolIds.Kind))
+                ? ShapeChoices.FloorLayers(shown.Parameters) : null;
+        // Shift with the height key: a shape's height, or a floor's thickness, as far as its slider goes. False: it has neither.
+        private bool Taller(int steps)
+        {
+            var parameters = draft.Parameters is null ? new Dictionary<string, string>() : new(draft.Parameters);
+            if (ShapeChoices.HasHeight(draft.Operation, parameters.GetValueOrDefault(ShaperToolIds.Kind)))
+            {
+                int now = int.TryParse(parameters.GetValueOrDefault(ShaperToolIds.Height), NumberStyles.Integer, CultureInfo.InvariantCulture, out int h) ? h : 8;
+                int height = PanelNumbers.Step(now, steps, 1, 256);
+                if (panel.ArmedIsCards) panel.height = height;
+                parameters[ShaperToolIds.Height] = height.ToString(CultureInfo.InvariantCulture);
+            }
+            else if (Layers(draft) is { } layers)
+            {
+                int thick = PanelNumbers.Step(layers, steps, 1, Ops.FloorLayers.Most);
+                if (panel.ArmedIsCards) panel.thickness = thick;
+                parameters[ShaperToolIds.FloorThickness] = thick.ToString(CultureInfo.InvariantCulture);
+            }
+            else return false;
+            draft = draft with { Parameters = parameters };
+            Changed();
+            return true;
         }
         // The side the last staged preview of a Wedge or an Arch faces (Face me resolved at its click).
         private string? shownFacing;
@@ -581,12 +611,14 @@ public sealed partial class ShaperPanel : IPreviewHost
         private static int Radius(IReadOnlyDictionary<string, string> parameters) =>
             double.TryParse(parameters.GetValueOrDefault("radius", "4"), NumberStyles.Float, CultureInfo.InvariantCulture, out double r) &&
             double.IsFinite(r) ? (int)Math.Clamp(Math.Ceiling(r), 0, BrushPreset.MaxSize) : 4;
-        /// <summary>Q + wheel: up and down, at most 256 cells either way. Shift + wheel: its size; a copy has none to change. With
-        /// Alt it is not the size: Alt + Shift is a prop's finest turn.</summary>
+        /// <summary>Q + wheel: up and down, at most 256 cells either way; with Shift too, taller or flatter (a floor: thicker), and
+        /// for what has neither, up and down as without it. Shift + wheel: its size; a copy has none to change. With Alt it is not
+        /// the size: Alt + Shift is a prop's finest turn.</summary>
         public bool TryWheel(int steps, KeyMods mods, bool vertical)
         {
             lock (panel.gate)
             {
+                if (vertical && (mods & (KeyMods.Shift | KeyMods.Alt)) == KeyMods.Shift && Taller(steps)) return true;
                 if (vertical) { offsetY = PanelNumbers.Step(offsetY, steps, -256, 256); Changed(); return true; }
                 if ((mods & (KeyMods.Shift | KeyMods.Alt)) != KeyMods.Shift) return false;
                 if (draft.Operation == "paste") return true;
