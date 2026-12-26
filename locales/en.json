@@ -4506,6 +4506,8 @@
     "right": "Right edge",
     "left": "Left edge",
     // {0} the side panel's key
-    "settings_note": "The common ground tools at the screen's edge in Shaper mode. Press {0} to use it; picking a tool gives the world back."
+    "settings_note": "The common ground tools at the screen's edge in Shaper mode. Press {0} to use it; picking a tool gives the world back.",
+    // the same line when the chosen edge is too narrow for the panel on this screen
+    "no_room_note": "That edge has too little room for the panel on this screen, so it sits at the other one."
   }
 }

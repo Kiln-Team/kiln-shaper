@@ -91,7 +91,10 @@ public sealed partial class ShaperPanel : IShaperPanel
             ShaperPanelTabs.Discover();
             temporary = session.Temporary;
             if (Config.Find("kiln-shaper-client") is ModConfig<ShaperClientSettings> config)
+            {
                 renderer.FallbackBudget = Math.Clamp(config.Value.FallbackFaceBudget, 100, 10000);
+                ListenForSettings(config);
+            }
             renderSubscription = Events.On<RenderFrameEvent>(Frame);
             ListenForKeys();
             if (session.Connected) { RequestCatalog(); AskWaterStatus(); }
@@ -588,6 +591,7 @@ public sealed partial class ShaperPanel : IShaperPanel
         if (historyId == 0) quietHistory = false;
         return true;
     }
+    private const string FaceBudgetKey = "fallbackFaceBudget";
     private void SavePreviewBudget(int budget)
     {
         int saved = renderer.FallbackBudget = Math.Clamp(budget, 100, 10000);
@@ -595,7 +599,7 @@ public sealed partial class ShaperPanel : IShaperPanel
         SaveOnTick((out string error) =>
         {
             error = "";
-            return Config.Find("kiln-shaper-client") is not { } config || config.TrySet("fallbackFaceBudget", saved, out error);
+            return Config.Find("kiln-shaper-client") is not { } config || config.TrySet(FaceBudgetKey, saved, out error);
         }, ShaperLocale.Get("panel.settings.preview_not_saved"));
     }
     public static string PlainOperation(string op) => op switch
@@ -618,6 +622,7 @@ public sealed partial class ShaperPanel : IShaperPanel
             pendingBrushDabs.Clear();
             session.Preview -= ReceivePreview; session.Result -= ReceiveResult; session.Progress -= ReceiveProgress;
             session.Refusal -= ReceiveRefusal; session.SelectionChanged -= ReceiveSelection; session.GrantChanged -= ReceiveGrant;
+            if (listened is not null) listened.Changed -= SettingsChanged;
             DisposeChrome(); DisposeSide(); // side-panel
             renderSubscription?.Dispose(); card?.Dispose(); flyout?.Dispose(); paletteWindow?.Dispose(); renderer.Dispose(); DisposePictures(); DisposeArt();
             while (incoming.TryDequeue(out _)) { }

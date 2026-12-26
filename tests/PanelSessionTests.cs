@@ -22,6 +22,7 @@ public sealed class PanelSessionTests
         public bool Temporary { get; set; }
         public bool ShowBlockGrid { get; set; }
         public bool LineUpPieces { get; set; }
+        public bool LineInFront { get; set; }
         /// <summary>1.5.1: R or M is on its way to the server (a paste preview must not be applied meanwhile).</summary>
         public bool ClipboardTurnPending { get; set; }
         public CellPos? Aim { get; set; }
