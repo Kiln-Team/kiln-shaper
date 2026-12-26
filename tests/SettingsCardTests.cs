@@ -59,4 +59,103 @@ public sealed class SettingsCardTests
             Assert.Equal(SideDock.Right, panel.SideChoices.Dock); Assert.False(config.Value.SidePanelLeft);
         });
     }
+
+    /// <summary>"Dock the side panel to the left" in Kiln's Mods menu was saved, and the panel stayed at the right
+    /// until the game was started again.</summary>
+    [Fact]
+    public void A_setting_changed_in_Kilns_Mods_menu_counts_at_once()
+    {
+        using var kiln = new Kiln.TestKit.KilnHarness();
+        kiln.Run(() =>
+        {
+            var config = Config.Register<ShaperClientSettings>(ConfigKind.Client, "kiln-shaper");
+            var session = new PanelSessionTests.Session();
+            var panel = new ShaperPanel(session);
+            panel.Start();
+            panel.TickSidePanel();
+            Assert.Equal((true, SideDock.Right, false), panel.SideChoices);
+            Assert.True(panel.BrushHologramShown);
+
+            void Menu(string key, bool value)
+            {
+                Assert.True(config.TrySet(key, value, out string error), error);
+                panel.Tick(); panel.TickSidePanel();
+            }
+            Menu("sidePanelLeft", true);
+            Assert.Equal((true, SideDock.Left, false), panel.SideChoices);
+            Menu("sidePanelFolded", true);
+            Assert.Equal((true, SideDock.Left, true), panel.SideChoices);
+            Menu("sidePanel", false);
+            Assert.False(panel.SideChoices.On);
+            Menu("showBrushHologram", false);
+            Assert.False(panel.BrushHologramShown);
+            Menu("alwaysShowWallOutlines", true);
+            Assert.True(panel.WallOutlinesAlways);
+            Assert.True(config.Value.AlwaysShowWallOutlines); // taken, not switched back by the tick that saves the Props card's
+            Menu("snapToFace", true);
+            Assert.True(session.LineInFront);
+
+            panel.Dispose();
+            Assert.True(config.TrySet("sidePanelLeft", false, out _)); // the panel is gone: nobody listens
+        });
+    }
+
+    /// <summary>A change names what changed: another setting's pick that isn't in the file yet stays, and so does one made while
+    /// Shaper's own save of the last pick is on its way.</summary>
+    [Fact]
+    public void A_change_elsewhere_leaves_the_players_newer_picks_alone()
+    {
+        using var kiln = new Kiln.TestKit.KilnHarness();
+        kiln.Run(() =>
+        {
+            var config = Config.Register<ShaperClientSettings>(ConfigKind.Client, "kiln-shaper");
+            var saves = new Queue<Action>(); // Kiln's tick thread, one job at a time
+            using var panel = new ShaperPanel(new PanelSessionTests.Session { Tick = saves.Enqueue });
+            panel.Start();
+            panel.TickSidePanel();
+
+            panel.SetSideDock(SideDock.Left);
+            Assert.True(config.TrySet("sidePanelFolded", true, out _)); // the menu, before Left is saved
+            panel.Tick();
+            Assert.Equal((true, SideDock.Left, true), panel.SideChoices);
+
+            panel.SetSideDock(SideDock.Right); // again before the first save ran
+            saves.Dequeue()();
+            Assert.True(config.Value.SidePanelLeft);
+            panel.Tick();
+            Assert.Equal(SideDock.Right, panel.SideChoices.Dock);
+            while (saves.TryDequeue(out var save)) save();
+            panel.Tick();
+            Assert.Equal(SideDock.Right, panel.SideChoices.Dock);
+            Assert.False(config.Value.SidePanelLeft);
+        });
+    }
+
+    /// <summary>At a large text size the left edge can't hold the panel beside the ring's tool list, and it sits at the right: the
+    /// row says so, or the choice looks broken.</summary>
+    [Fact]
+    public void The_side_panel_row_says_when_the_chosen_edge_is_too_narrow()
+    {
+        using var kiln = new Kiln.TestKit.KilnHarness();
+        kiln.Run(() =>
+        {
+            Config.Register<ShaperClientSettings>(ConfigKind.Client, "kiln-shaper");
+            using var panel = new ShaperPanel(new PanelSessionTests.Session());
+            panel.TickSidePanel();
+            panel.ChooseSidePanel(1);
+            string Note(float kilnSize)
+            {
+                var screen = new SidePanelEchoTests.KilnModel(2560, 1600, 200, kilnSize);
+                panel.SideLayoutFor(screen.Input(1, panel.SideChoices.Dock, false, SideTab.Terrain, new(false, 0, false), true), screen.Measure);
+                return panel.SettingNotes()[1];
+            }
+            string usual = Note(1);
+            Assert.StartsWith("The common ground tools", usual);
+            Assert.Equal("That edge has too little room for the panel on this screen, so it sits at the other one.", Note(1.1f));
+            Assert.Equal(usual, Note(1));
+            Note(1.1f);
+            panel.ChooseSidePanel(2);
+            Assert.Equal(usual, Note(1.1f));
+        });
+    }
 }

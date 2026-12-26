@@ -62,16 +62,17 @@ public sealed partial class ShaperPanel
     /// title); with none pointed the text size's, the page's first row.</summary>
     private enum SettingNote { Text, Side, Plan, Detail, Hologram, Walls }
     private SettingNote settingPointed;
-    private (int Words, int Kiln, string SideKey, string[] Notes)? settingNotes;
+    private (int Words, int Kiln, string SideKey, bool SideMoved, string[] Notes)? settingNotes;
 
     internal string[] SettingNotes()
     {
         int kiln = (int)MathF.Round(ShaperTextScale.KilnScale * 100);
         string key = SideKeyName;
-        if (settingNotes is not { } made || (made.Words, made.Kiln) != (footerWords, kiln) || made.SideKey != key)
-            settingNotes = made = (footerWords, kiln, key,
+        bool moved = sideOn && sideLayout is { } shown && shown.Dock != sideDock;
+        if (settingNotes is not { } made || (made.Words, made.Kiln, made.SideMoved) != (footerWords, kiln, moved) || made.SideKey != key)
+            settingNotes = made = (footerWords, kiln, key, moved,
             [
-                ShaperLocale.Get("panel.settings.text_now", kiln), ShaperLocale.Get("side_panel.settings_note", key), ShaperLocale.Get("panel.settings.plan_note"),
+                ShaperLocale.Get("panel.settings.text_now", kiln), moved ? ShaperLocale.Get("side_panel.no_room_note") : ShaperLocale.Get("side_panel.settings_note", key), ShaperLocale.Get("panel.settings.plan_note"),
                 ShaperLocale.Get("panel.settings.preview_detail_note"), ShaperLocale.Get("panel.settings.hologram_note"), ShaperLocale.Get("props.panel.walls_note"),
             ]);
         return made.Notes;
@@ -190,13 +191,47 @@ public sealed partial class ShaperPanel
         string error;
         try
         {
+            savingOwn = true;
             if (save(out error)) { incoming.Enqueue(() => Message = settingsSaid = ShaperLocale.Get("panel.settings.saved")); return; }
         }
         catch (Exception e) when (e is not OutOfMemoryException) { error = e.Message; }
+        finally { savingOwn = false; }
         incoming.Enqueue(() => Message = settingsSaid = failed + " " + error);
     });
 
     private delegate bool SaveSetting(out string error);
+
+    // Settings changed outside Shaper while the game runs (Kiln's Mods menu, the file): the panel keeps its own copy of most of
+    // them, so it takes the new value at once and not only at the next start.
+    private ModConfig<ShaperClientSettings>? listened;
+    // Kiln's tick thread only: Shaper's own save raises the same event before it returns, and the panel has that value already,
+    // or a newer pick still on its way to the file.
+    private bool savingOwn;
+
+    private void ListenForSettings(ModConfig<ShaperClientSettings> config)
+    {
+        listened = config;
+        config.Changed += SettingsChanged;
+    }
+
+    private void SettingsChanged(ConfigChangedEvent change)
+    {
+        if (!savingOwn) incoming.Enqueue(() => TakeSettings(change));
+    }
+
+    /// <summary>Takes the settings that <paramref name="change"/> names, and only those: a pick of another one stays.</summary>
+    private void TakeSettings(ConfigChangedEvent change)
+    {
+        if (listened?.Value is not { } now) return;
+        if (change.Has(SidePanelSettings.OnKey)) { sideOn = now.SidePanel; if (!sideOn) sideFocus = false; }
+        if (change.Has(SidePanelSettings.LeftKey)) sideDock = now.SidePanelLeft ? SideDock.Left : SideDock.Right;
+        if (change.Has(SidePanelSettings.FoldedKey)) sideFolded = now.SidePanelFolded;
+        if (change.Has(RemindersKey)) reminders = now.ControlReminders;
+        if (change.Has(Preview.BrushHologram.SettingKey)) showHologram = now.ShowBrushHologram;
+        if (change.Has(WallOutlinesKey) && wallsKept is not null) { SetWallOutlines(now.AlwaysShowWallOutlines); wallsKept = WallOutlinesAlways; }
+        if (change.Has(FaceBudgetKey)) renderer.FallbackBudget = Math.Clamp(now.FallbackFaceBudget, 100, 10000);
+        if (change.Has("snapToFace")) session.LineInFront = now.SnapToFace;
+    }
 
     // "Always show wall outlines" is on the Props card and here, and is remembered. The Props tool holds it.
     private bool? wallsKept;
