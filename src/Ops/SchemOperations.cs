@@ -235,7 +235,7 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
     /// <summary>How far, in cells, a blueprint's saved copy offset may put it beyond the player's own cell. A file is
     /// untrusted: an offset further out (a crafted or odd file) is ignored and the paste starts at the player, as for old
     /// files, so a bare paste never lands somewhere the player can't see.</summary>
-    public const int MaxFileOffsetReach = 256;
+    public const int MaxFileOffsetReach = SchematicSize.MaxPointReach;
     /// <param name="chosen">The file says the player chose the point its anchor names.</param>
     private static (SCellPos Offset, bool Chosen) FileOffset(Schematic schematic, bool chosen)
     {

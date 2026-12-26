@@ -243,8 +243,26 @@ public sealed class HandGhostTests
             Assert.Equal("3,1,2", server.WithCopySize(ada, null)!.Get(ShaperProtocol.CopySizeKey));
             state.Clipboard = null;
             Assert.Equal("none", server.WithCopySize(ada, null)!.Get(ShaperProtocol.CopySizeKey));
+            state.Clipboard = store;
+            Assert.NotNull(server.WithCopySize(ada, null)!.Get(ShaperProtocol.CopyHoldKey));
         });
     }
+
+    [Fact]
+    public void A_ground_answer_can_be_the_first_to_say_which_copy_and_point_are_in_hand() => ModeToolPickingTests.Run(r =>
+    {
+        void Hear(ShaperArgs data) => r.Client.OnResult(new(900, AreaGroundData.Op, true, 0, 0, "", data));
+        Hear(new ShaperArgs().Set(ShaperProtocol.CopySizeKey, "5,4,3").Set(ShaperProtocol.CopyHoldKey, "1:2,0,1"));
+        Assert.Equal(new CellBox(0, 0, 0, 5, 4, 3), r.Client.Copy);
+        Assert.Equal(new CopyHold(1, new(2, 0, 1)), r.Client.CopyHold);
+        Assert.Equal(HoldBy.Own, r.Panel.HeldBy);
+        Hear(new ShaperArgs().Set(ShaperProtocol.CopyHoldKey, "2:"));
+        Assert.Equal(new CopyHold(2, null), r.Client.CopyHold);
+        Assert.NotEqual(HoldBy.Own, r.Panel.HeldBy);
+        Hear(new ShaperArgs().Set(ShaperProtocol.CopySizeKey, "none"));
+        Assert.Null(r.Client.Copy);
+        Assert.Null(r.Client.CopyHold);
+    });
 
     [Fact]
     public void The_client_keeps_the_size_it_heard() => ModeToolPickingTests.Run(r =>

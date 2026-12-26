@@ -173,6 +173,8 @@ public sealed class HoldPointTests
         var plain = new Schematic(1, 1, 1, [Voxel.Of(150, 255)], [], new CellPos(0, 100_000, 0), .5).ToBytes();
         var output = new MemoryStream();
         SchematicHeaders.Write(new MemoryStream(plain), output, new ShaperMetadata { HoldPoint = true });
+        output.Position = 0;
+        Assert.False(SchematicHeaders.Read(output).Shaper!.HoldPoint);
         f.Services.Library = new SchemTestLibrary { Bytes = output.ToArray() };
         Assert.True((await f.Run("schem", "load", "tower")).Ok);
         Assert.Equal(new CellPos(0, 0, 0), Assert.Single(await Pasted(f)).Key); // at the player, not 100 km below
@@ -387,6 +389,36 @@ public sealed class HoldPointTests
     }
 
     [Fact]
+    public void A_new_copy_of_the_same_size_uses_its_own_point_even_while_the_first_preview_is_on_its_way()
+    {
+        var mark = new CellPos(400, 7, 400);
+        using var rig = new Rig(Size, held: new(1, new(1, 0, 2)), marked: OneCorner(mark));
+        rig.OpenPaste();
+        Assert.True(rig.Panel.PasteOnMark());
+        Assert.Equal(new CellPos(399, 7, 398), rig.SentAt);
+        rig.Session.CopyHold = new(2, new(2, 1, 0));
+        rig.Answer(); // the first answer arrives too late
+        Assert.False(rig.Panel.Apply());
+        Assert.Equal(new CellPos(398, 6, 400), rig.SentAt);
+        rig.Answer();
+        Assert.True(rig.Panel.Apply());
+    }
+
+    [Fact]
+    public void Enter_waits_when_the_setting_changed_before_the_panels_next_tick()
+    {
+        using var rig = new Rig(Size);
+        rig.OpenPaste();
+        rig.Click(new(400, 7, 400));
+        rig.Answer();
+        rig.Session.HoldBy = HoldBy.Corner;
+        Assert.False(rig.Panel.Apply());
+        Assert.Single(rig.Session.Sent);
+        rig.Session.HoldBy = HoldBy.Side;
+        Assert.True(rig.Panel.Apply());
+    }
+
+    [Fact]
     public void Side_again_goes_one_side_on_and_builds_the_preview_again_at_the_same_spot()
     {
         using var rig = new Rig(Size);
@@ -458,6 +490,24 @@ public sealed class HoldPointTests
 
     private static ShaperToolClick On(CellPos solid, CellPos air) =>
         new(air, false, KeyMods.None, false) { Ray = new(default, default, solid, air) };
+
+    [Fact]
+    public void The_client_attaches_the_point_to_copy_and_cut_but_leaves_an_already_prepared_save_alone() => ModeToolPickingTests.Run(r =>
+    {
+        r.Client.OnSelection(Marked(new(20, 4, 50), new(30, 9, 70)));
+        var area = r.Client.Selection.Selection!;
+        var save = r.Client.WithHoldPoint("schem", new ShaperArgs().Set("action", "save").Set("clipboard", false), area);
+        r.Panel.OpenJob("copy");
+        Assert.True(r.Panel.ChoosePoint());
+        r.Panel.ArmedTool!.Primary(On(new(22, 4, 52), new(22, 5, 52)));
+        foreach (string op in new[] { "copy", "cut" })
+        {
+            r.Client.Send(op);
+            Assert.Equal("22,4,52", r.Transport.Sent[^1].Args.Get("hold"));
+        }
+        r.Client.Send("schem", save, selection: area);
+        Assert.Null(r.Transport.Sent[^1].Args.Get("hold"));
+    });
 
     [Fact]
     public void The_next_click_sets_the_point_on_the_block_it_meets_and_copy_cut_and_save_take_it()
@@ -641,5 +691,16 @@ public sealed class HoldPointTests
         Assert.Equal(HoldBy.Corner, rig.Session.HoldBy);
         rig.Panel.StepHold(Card(point: false));
         Assert.Equal(HoldBy.Side, rig.Session.HoldBy);
+        rig.Panel.PickHold(HoldBy.Middle);
+        Assert.Equal(HoldBy.Middle, rig.Panel.CardHold(Card(point: false)));
+    }
+
+    [Fact]
+    public void Replacing_a_Blueprint_without_its_point_also_changes_what_the_page_offers()
+    {
+        using var rig = new Rig(Size, HoldBy.Middle);
+        for (int i = 0; i < 7; i++) rig.Panel.StepHold(Card(point: true));
+        Assert.Equal(HoldBy.Own, rig.Panel.CardHold(Card(point: true)));
+        Assert.Equal(HoldBy.Middle, rig.Panel.CardHold(Card(point: false)));
     }
 }

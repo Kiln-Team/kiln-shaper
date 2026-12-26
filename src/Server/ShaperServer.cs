@@ -533,6 +533,7 @@ internal sealed class ShaperServer : IShaperReplies, IDisposable
         if (data is not null) foreach (var (key, value) in data.Items) said.Set(key, value);
         if (sized) said.Set(ShaperProtocol.CopySizeKey, state.CopySizeSaid = size);
         if (held) said.Set(ShaperProtocol.CopyHoldKey, state.CopyHoldSaid = hold!);
+        else if (hold is null) state.CopyHoldSaid = null;
         return said;
     }
 

@@ -47,6 +47,22 @@ public sealed partial class PlanViewTests
     }
 
     [Fact]
+    public void Plan_View_samples_the_original_order_even_with_an_underside_above_the_camera()
+    {
+        var top = Side(4, 54, 6, BuildFaceDirection.PositiveY);
+        var under = Side(4, 64, 6, BuildFaceDirection.NegativeY);
+        using var preview = Shown(top, under);
+        var view = Overhead(HighUp, new(2, 30, 3));
+        var all = new RecordingDrawSink();
+        preview.Draw(CanvasOf(all, view), hudShown: true);
+        Assert.Equal(2, all.Polygons.Count);
+        preview.FallbackBudget = 1; // of two visible faces the second survives
+        var one = new RecordingDrawSink();
+        preview.Draw(CanvasOf(one, view), hudShown: true);
+        Assert.Equal(Added(under, 0), Assert.Single(one.Polygons).Color);
+    }
+
+    [Fact]
     public void Hand_what_lies_below_the_aimed_or_marked_height_is_faint()
     {
         BuildSurfaceFace at = Side(4, 6, 6, BuildFaceDirection.PositiveY), below = Side(8, 5, 6, BuildFaceDirection.PositiveY);

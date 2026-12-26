@@ -53,6 +53,18 @@ public sealed partial class ShaperPanel
     {
         Section(ui, k, ShaperLocale.Get("panel.copy.heading"));
         DrawCopyHeld(ui, k);
+        if (siteDetailsOpen && siteFit && SitePreview is not null)
+        {
+            if (SmallLine(ui, k, "site.details", ShaperLocale.Get("site.panel.back_to_paste"), selected: true)) siteDetailsOpen = false;
+            DrawSiteSummary(ui, k, expanded: true);
+            return;
+        }
+        // The save form needs the space normally taken by the landing and turn controls.
+        if (blueprintSaveOpen && ActiveSchematicActions is { CanSave: true })
+        {
+            DrawCopyActions(ui, k, back: null);
+            return;
+        }
         // two presses make half a turn; a mirror and a turn make the other mirror
         // A card short of room has no lines for "Hold it by": it is one button after the turn buttons there, as on a Blueprint's page.
         bool stepped = tightBody;

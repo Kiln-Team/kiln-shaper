@@ -16,13 +16,13 @@ public sealed partial class ShaperPanel
     // A choice made for one copy that has a point of its own (the copy's number): it never changes the remembered one.
     private (long Made, HoldBy By)? copyPick;
     // The same, made on a Blueprint's page before it is in hand (the card's key).
-    private (string Card, HoldBy By)? cardPick;
+    private (string Card, HoldBy? By)? cardPick; // null choice follows the setting until the server reports the point
     // The card of the Blueprint in hand.
     private string? heldCard;
 
     /// <summary>The copy's own point, counted from its low corner, and that copy's number. Null without one. A server is not taken at
     /// its word: a point out of reach of the copy is none.</summary>
-    private (CellPos Point, long Made)? OwnOfCopy => session.CopyHold is { Point: { } p } held && session.Copy is { } copy &&
+    private (CellPos Point, long Made)? OwnOfCopy => ServerHoldsByPoint && session.CopyHold is { Point: { } p } held && session.Copy is { } copy &&
         ClipboardArgs.PointInReach(p.X, p.Y, p.Z, copy.SizeX, copy.SizeY, copy.SizeZ) ? (p, held.Made) : null;
 
     private HoldBy Remembered => session.HoldBy is var by && by == HoldBy.Own ? HoldBy.Side : by;
@@ -64,7 +64,13 @@ public sealed partial class ShaperPanel
     {
         if (by == session.HoldBy) return;
         session.HoldBy = by;
-        SaveOnTick((out string error) => SaveHoldBy(Config.Find("kiln-shaper-client"), by, out error), ShaperLocale.Get("panel.settings.not_saved"));
+        SaveOnTick((out string error) =>
+        {
+            if (!SaveHoldBy(Config.Find("kiln-shaper-client"), by, out error)) return false;
+            // Let the session retire this pick even if the card closes before another frame reads it.
+            _ = session.HoldBy;
+            return true;
+        }, ShaperLocale.Get("panel.settings.not_saved"));
     }
 
     internal static bool SaveHoldBy(ConfigFile? config, HoldBy by, out string error)
@@ -194,7 +200,7 @@ public sealed partial class ShaperPanel
     /// <summary>What a Blueprint's page shows it is held by: what is in hand, else the player's pick for it, else its own point, else
     /// the remembered choice.</summary>
     internal HoldBy CardHold(BlueprintCard card) => InHandIs(card) ? HeldBy : !AimsShapes ? HoldBy.Corner
-        : cardPick is { } pick && pick.Card == card.Key ? pick.By : OwnPointOf(card) ? HoldBy.Own : Remembered;
+        : !OwnPointOf(card) ? Remembered : cardPick is { } pick && pick.Card == card.Key ? pick.By ?? Remembered : HoldBy.Own;
 
     /// <summary>A press of the one button of a Blueprint's page (<see cref="NextHold"/>'s order).</summary>
     internal void StepHold(BlueprintCard card)
@@ -212,7 +218,7 @@ public sealed partial class ShaperPanel
                 holdSide = 0;
                 by = NextHold(by, hasOwn);
             }
-            cardPick = (card.Key, by);
+            cardPick = (card.Key, hasOwn ? by : null);
             if (own is { } copy) copyPick = (copy.Made, by);
             else if (!hasOwn) Remember(by);
             HoldChanged();
@@ -223,7 +229,7 @@ public sealed partial class ShaperPanel
     private void TakeCardPick(string? card)
     {
         heldCard = card;
-        if (cardPick is { } pick && pick.Card == card && OwnOfCopy is { } own) copyPick = (own.Made, pick.By);
+        if (cardPick is { } pick && pick.Card == card && OwnOfCopy is { } own) copyPick = (own.Made, pick.By ?? Remembered);
     }
 
     // ---- the point of its own ----

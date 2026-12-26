@@ -143,12 +143,13 @@ public enum HoldBy
 internal static class HoldChoice
 {
     public static string Word(HoldBy by) => by switch { HoldBy.Middle => "middle", HoldBy.Corner => "corner", _ => "side" };
-    public static HoldBy Parse(string? word) => word?.Trim().ToLowerInvariant() switch
+    public static HoldBy Parse(string? word)
     {
-        "middle" => HoldBy.Middle,
-        "corner" => HoldBy.Corner,
-        _ => HoldBy.Side,
-    };
+        var value = word.AsSpan().Trim();
+        if (value.Equals("middle", StringComparison.OrdinalIgnoreCase)) return HoldBy.Middle;
+        if (value.Equals("corner", StringComparison.OrdinalIgnoreCase)) return HoldBy.Corner;
+        return HoldBy.Side;
+    }
 }
 
 /// <summary>How an aimed tool's footprint follows from its aim cell: the box the tool sends, so the ghost shows what a click

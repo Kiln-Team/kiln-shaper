@@ -36,7 +36,7 @@ public sealed partial class ShaperPanel
             if (rows.Height) CellsOption(ui, k, "shape.height", ShaperLocale.Get("panel.row.height"), ref height, 1, 256);
         }
         if (rows.Thickness) CellsOption(ui, k, "shape.thickness", ShaperLocale.Get("panel.row.thickness"), ref thickness, 1, Ops.FloorLayers.Most);
-        if (FloorStopsAt(v) is { } high) CardRows.Note(ui, k, ShaperLocale.Get("panel.shapes.floor_area_low", high));
+        if (FloorStopsAt(v) is { } high) CardRows.Note(ui, k, Numbered("floor.low", new(high), static n => ShaperLocale.Get("panel.shapes.floor_area_low", n.A)));
         if (rows.Depth) DrawArchDepth(ui, k);
         if (rows.Opening) DrawArchOpening(ui, k);
         if (v.Op == "wedge") DrawWedgeOptions(ui, k);

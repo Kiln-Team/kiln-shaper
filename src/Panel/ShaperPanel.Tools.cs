@@ -196,11 +196,12 @@ public sealed partial class ShaperPanel : IPreviewHost
         private ShaperFace? front;
         private PlacedPiece? beside;
         private uint previewId;
-        private (CellPos Spot, PanelDraft Draft, int Lift, CellBox? Box, bool OfCopy, (HoldBy By, int Side) Held) shown;
+        private (CellPos Spot, PanelDraft Draft, int Lift, CellBox? Box, bool OfCopy, (HoldBy By, int Side, long? Made) Held) shown;
         // The mark the point it is held by stays on, through a lift, a turn and a mirror, until a click sets it down elsewhere, the
         // wheel pushes it or it is picked up: the one corner marked so far, or the whole area.
         private (CellPos Corner, CellBox? Area)? pinned;
-        private (HoldBy By, int Side) Holding => draft.Operation == "paste" ? (panel.HeldBy, panel.HoldSide) : default;
+        private (HoldBy By, int Side, long? Made) Holding => draft.Operation == "paste"
+            ? (panel.HeldBy, panel.HoldSide, panel.session.CopyHold?.Made) : default;
         // The Thick line's first end, set by its first click.
         private CellPos? start;
         private bool IsLine => draft.Operation == "line";
@@ -469,7 +470,7 @@ public sealed partial class ShaperPanel : IPreviewHost
         /// <summary>What a click sets down now, for a copy that lines up with the last piece.</summary>
         internal KilnShaper.Preview.AimShape? LinesUp => draft.Operation == "paste" && panel.LinesUpWith is { } last ? Rule(null, offsetY, null, last) : null;
         /// <summary>The preview on screen is out of date and its rebuild has not been asked for yet.</summary>
-        internal bool RebuildPending => rebuildPending && OwnPreviewShown;
+        internal bool RebuildPending => OwnPreviewShown && (rebuildPending || shown.Held != Holding);
         /// <summary>The clipboard was turned or mirrored: this tool's paste preview is built again at the same spot, and stays this
         /// tool's (a click on it still makes it). False when it has no paste preview showing.</summary>
         internal bool Restage()
@@ -525,6 +526,9 @@ public sealed partial class ShaperPanel : IPreviewHost
         internal void Tick()
         {
             if (start is not null && Placing) start = null; // Enter made it
+            // Another copy can have the same size and a different point, even with a preview still on its way.
+            if (!rebuildPending && draft.Operation == "paste" && OwnPreviewShown && shown.Held.Made != panel.session.CopyHold?.Made)
+                HeldChanged();
             if (!rebuildPending) return;
             if (!OwnPreviewShown || panel.Job.Active) rebuildPending = false;
             else Rebuild();
@@ -578,11 +582,13 @@ public sealed partial class ShaperPanel : IPreviewHost
                 parameters[ShaperToolIds.End] = ShaperArgs.FormatCell(cell);
             }
             var asked = draft with { Parameters = parameters };
+            var held = Holding;
+            if (rule.Copy is not null) held.By = rule.Hold; // the rule sent, even if a setting changes during the request
             if (!panel.StageAt(chests ? WithChests(asked) : asked, footprint)) return false;
             spot = at; aimed = click; front = side; beside = last; previewId = panel.State.PreviewId;
             if (blueprint) panel.blueprintPreview = previewId;
             shownFacing = parameters.GetValueOrDefault(ShaperToolIds.Facing);
-            shown = (at, draft, offsetY, rule.Shown(at) ?? new CellBox(cell.X, cell.Y, cell.Z, 1, 1, 1), rule.Copy is not null, Holding); rebuildPending = false;
+            shown = (at, draft, offsetY, rule.Shown(at) ?? new CellBox(cell.X, cell.Y, cell.Z, 1, 1, 1), rule.Copy is not null, held); rebuildPending = false;
             return true;
         }
         /// <summary>Sets it down with the point it is held by on the mark (Q + wheel lifts it from there), and says what

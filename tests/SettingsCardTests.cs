@@ -101,6 +101,22 @@ public sealed class SettingsCardTests
         });
     }
 
+    [Fact]
+    public void A_saved_pick_does_not_mask_a_menu_change_before_the_next_frame()
+    {
+        using var kiln = new Kiln.TestKit.KilnHarness();
+        kiln.Run(() =>
+        {
+            var config = Config.Register<ShaperClientSettings>(ConfigKind.Client, "kiln-shaper");
+            using var client = new ShaperClient(null!, new ModeToolPickingTests.Transport(), config) { TickPost = a => a() };
+            using var panel = new ShaperPanel(client);
+            panel.PickHold(Preview.HoldBy.Middle);
+            Assert.Equal("middle", config.Value.HoldBy);
+            Assert.True(config.TrySet("holdBy", "corner", out string error), error);
+            Assert.Equal(Preview.HoldBy.Corner, panel.HeldBy);
+        });
+    }
+
     /// <summary>"Hold it by" changed in the menu while a copy is set down: the lines and the preview Enter makes go to the new place together.</summary>
     [Fact]
     public void Hold_it_by_changed_in_Kilns_Mods_menu_builds_what_is_set_down_again()

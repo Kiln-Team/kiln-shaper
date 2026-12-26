@@ -951,9 +951,12 @@ public sealed class PlanViewClientFeature : IShaperClientFeature, IShaperTargetS
         }
         if (!k.Down || k.Repeat || k.TextInput || !planOn || suspended || pausedForPanel) return false;
         var shaper = ShaperShortcuts.Display;
-        bool held = !k.Chord.IsNone && (k.Chord == shaper["height"] || k.Chord == shaper["sample"] || bindings.Current.MatchHold(k.Chord) is not null);
+        bool held = !k.Chord.IsNone && (IsHeightKey(k.Chord, shaper, bindings.Current) || k.Chord == shaper["sample"] || bindings.Current.MatchHold(k.Chord) is not null);
         return held && OnKeyInput(k);
     }
+
+    private static bool IsHeightKey(KeyChord key, ShortcutMap shaper, PlanViewBindingMap plan) =>
+        !key.IsNone && (key == shaper["height"] || key == shaper.HeightWithShift && plan.Match(key) is null);
 
     /// <summary>Handles keyboard, side-mouse and wheel input from <see cref="KeyInput.Listen"/> (or tests).
     /// Returns true when the input was consumed by Plan View.</summary>
@@ -1025,7 +1028,7 @@ public sealed class PlanViewClientFeature : IShaperClientFeature, IShaperTargetS
         var shaper = ShaperShortcuts.Display;
 
         // Height key (default Q, respects #20 rebind) tracked for Q+wheel vertical lift.
-        if (!shaper["height"].IsNone && k.Chord == shaper["height"])
+        if (IsHeightKey(k.Chord, shaper, planKeys))
         {
             heldNav.SetHeightHeld(true);
             return true;

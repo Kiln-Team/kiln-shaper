@@ -175,7 +175,8 @@ public sealed partial class ShaperPanel
             Message = sp.Refusal;
     }
 
-    private void ClearSitePreview() => SitePreview = null;
+    private bool siteDetailsOpen;
+    private void ClearSitePreview() { SitePreview = null; siteDetailsOpen = false; }
 
     private void DropStaleSitePreview()
     {
@@ -296,18 +297,34 @@ public sealed partial class ShaperPanel
 
     /// <summary>What the preview found: its size and what it needs, and anything in its way. The footer says why it can't go there. False
     /// without a preview.</summary>
-    private bool DrawSiteSummary(UiDraw ui, UiKit k)
+    private bool DrawSiteSummary(UiDraw ui, UiKit k, bool expanded = false)
     {
         if (SitePreview is not { } sp) return false;
-        if (!ReferenceEquals(sp, siteWordsFor) || siteWordsIn != footerWords) (siteWords, siteWordsFor, siteWordsIn) = (SiteWords(sp), sp, footerWords);
+        if (!ReferenceEquals(sp, siteWordsFor) || siteWordsIn != footerWords)
+        {
+            (siteWords, siteWordsFor, siteWordsIn) = (SiteWords(sp), sp, footerWords);
+            siteTip = string.Join("\n", siteWords);
+        }
         if (siteWords.Length == 0) return false;
         Section(ui, k, ShaperLocale.Get("site.panel.summary_heading"));
+        float top = ui.Cursor.ScreenY;
+        if (tightBody && !expanded)
+        {
+            // A long material bill can crowd the mark and Save buttons off the card. Keep warnings visible.
+            string label = sp.PropsAtRisk > 0 ? ShaperLocale.Get("site.panel.objects_in_way") : ShaperLocale.Get("site.panel.details");
+            if (SmallLine(ui, k, "site.details", label, hint: siteTip)) siteDetailsOpen = true;
+            sparedBody += Math.Max(0, siteSummaryTall - (ui.Cursor.ScreenY - top));
+            return true;
+        }
         foreach (string words in siteWords) Sentence(ui, k, words);
+        siteSummaryTall = ui.Cursor.ScreenY - top;
         return true;
     }
 
     // The preview's lines, made when it comes in or the language changes.
     private string[] siteWords = [];
+    private string siteTip = "";
+    private float siteSummaryTall;
     private SitePreviewState? siteWordsFor;
     private int siteWordsIn;
 

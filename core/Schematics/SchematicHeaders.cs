@@ -12,6 +12,15 @@ public readonly record struct SchematicSize(int X, int Y, int Z)
 {
     public long Count => (long)X * Y * Z;
 
+    /// <summary>How far beyond the build a saved point may be, in cells on each axis.</summary>
+    public const int MaxPointReach = 256;
+
+    public bool PointInReach(long x, long y, long z)
+    {
+        static bool Near(long at, int size) => at >= -MaxPointReach && at <= size - 1L + MaxPointReach;
+        return Near(x, X) && Near(y, Y) && Near(z, Z);
+    }
+
     internal void Validate()
     {
         // s8-1218: no size limit (the owner: no size caps), only a well-formed size: every axis positive, and a cell count
@@ -175,6 +184,10 @@ public static class SchematicHeaders
             if (!double.IsFinite(cellSize) || cellSize <= 0) throw TextErrors.InvalidData(TextRef.Of("errors.blueprint.bad_cell_size"), "Invalid cell size.");
             int props = KilnReadableExtras(root);
             ShaperMetadata? metadata = root["shaper"] is null ? null : ReadMetadata(root["shaper"]!.AsObject(), props);
+            // The library must offer only points the loader will keep.
+            if (metadata is { HoldPoint: true } && root["anchor"] is JsonArray anchor &&
+                !size.PointInReach((int)anchor[0]!, (int)anchor[1]!, (int)anchor[2]!))
+                metadata = metadata with { HoldPoint = false };
             Span<byte> packed = stackalloc byte[4];
             input.ReadExactly(packed);
             uint count = BinaryPrimitives.ReadUInt32LittleEndian(packed);

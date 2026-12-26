@@ -289,9 +289,8 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
     public CellBox? Copy => copy?.Size;
     private volatile CopySize? copy;
     /// <inheritdoc/>
-    public CopyHold? CopyHold => copyHold;
-    private volatile CopyHold? copyHold;
-    private sealed record CopySize(CellBox Size);
+    public CopyHold? CopyHold => copy?.Hold;
+    private sealed record CopySize(CellBox Size, CopyHold? Hold);
 
     /// <inheritdoc/>
     public AreaView Area => areaFeature?.View ?? AreaView.Default;
@@ -424,10 +423,14 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
             if (previewRequests.Count >= MaxPreviewRequests) previewRequests.Clear();
             previewRequests.Add(id);
         }
-        if (panel is { } holder) args = holder.WithHoldPoint(op, args, selection ?? this.selection.Selection);
+        // Save Blueprint prepares its own point alongside the selection before the name check.
+        if (op is "copy" or "cut") args = WithHoldPoint(op, args, selection ?? this.selection.Selection);
         transport.Request(new ShaperRequest(id, op, selection, args ?? new ShaperArgs(), flags, seed));
         return id;
     }
+
+    /// <inheritdoc/>
+    public ShaperArgs? WithHoldPoint(string op, ShaperArgs? args, SelectionWire? area) => panel?.WithHoldPoint(op, args, area) ?? args;
 
     public void Cancel(uint id)
     {
@@ -815,7 +818,6 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
         markedRow = null;
         areaGround.Reset();
         copy = null;
-        copyHold = null;
         temporarySet = false;
         previews.Clear();
         // What the last world still owed an answer, and a preview Enter would have sent to the next world.
@@ -898,13 +900,18 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
 
     public void OnResult(ShaperResult r)
     {
+        // Any answer, including the ground watch's, may carry the only update. Publish size and point together.
+        if (r.Data.Has(ShaperProtocol.CopySizeKey) || r.Data.Has(ShaperProtocol.CopyHoldKey))
+        {
+            var size = Copy;
+            if (r.Data.Has(ShaperProtocol.CopySizeKey))
+                size = r.Data.GetCell(ShaperProtocol.CopySizeKey) is { X: > 0, Y: > 0, Z: > 0 } cells ? new(0, 0, 0, cells.X, cells.Y, cells.Z) : null;
+            var point = r.Data.Get(ShaperProtocol.CopyHoldKey) is { } held ? CopyHold.Parse(held) : CopyHold;
+            copy = size is { } box ? new(box, point) : null;
+        }
         if (areaGround.Answer(r)) return;
         // An edit (a preview counts what it would change): the ground may be another now.
         if (r.CellsChanged > 0 && !previewRequests.Contains(r.Id)) areaGround.Changed();
-        // First: what follows may build the paste's preview again, at the copy's new size.
-        if (r.Data.Has(ShaperProtocol.CopySizeKey))
-            copy = r.Data.GetCell(ShaperProtocol.CopySizeKey) is { X: > 0, Y: > 0, Z: > 0 } cells ? new(new(0, 0, 0, cells.X, cells.Y, cells.Z)) : null;
-        if (r.Data.Get(ShaperProtocol.CopyHoldKey) is { } held) copyHold = CopyHold.Parse(held);
         r = AnywayWords.Local(AnswerNames.Local(r, ItemName));
         if (terrainSample.HandleResult(r))
         {

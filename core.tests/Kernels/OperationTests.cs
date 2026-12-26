@@ -54,6 +54,15 @@ public class OperationTests
     }
 
     [Fact]
+    public void AThickFloorStartsAtTheFootOfEachColumnOfARoundedArea()
+    {
+        var area = Selection.Sphere(new(5, -10, 3), 3);
+        var floor = EditOperations.Floor(new CellVolume(area.Bounds), area, CellMask.All, Stone, 2);
+        var want = area.Cells().GroupBy(p => (p.X, p.Z)).SelectMany(column => column.OrderBy(p => p.Y).Take(2));
+        Exact(floor, want.ToArray());
+    }
+
+    [Fact]
     public void HollowKeepsShellAndCanHaveMultipleLayers()
     {
         Exact(EditOperations.Hollow(Full(), All, CellMask.All, 1), new CellPos(1, 1, 1));

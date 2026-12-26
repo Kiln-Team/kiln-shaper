@@ -42,6 +42,9 @@ public interface IShaperSession
     /// first one it is what the "snap to face" setting makes of a click. Any thread.</summary>
     bool LineInFront { get => false; set { } }
 
+    /// <summary>Includes the chosen point of the marked area when preparing a copy, cut or save.</summary>
+    ShaperArgs? WithHoldPoint(string op, ShaperArgs? args, SelectionWire? area) => args;
+
     /// <summary>Sends a request; returns its id (0 when it could not be sent). <see cref="RequestFlags.Temporary"/> is added
     /// when <see cref="Temporary"/> is on.</summary>
     uint Send(string op, ShaperArgs? args = null, RequestFlags flags = RequestFlags.None, SelectionWire? selection = null,

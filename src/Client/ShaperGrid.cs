@@ -317,8 +317,11 @@ public static class ShaperHud
     // Beside the size's hint: a shape's height, or a floor's thickness.
     private static void Tall(List<ShaperHint> row, HandState hand)
     {
-        if (hand.KeyFor(HandKeys.Tall) is not { } key) return;
-        Wheel(row, hand.Shortcuts, hand.Tool.Thickness is null ? ShaperLocale.Get("hints.taller_flatter") : ShaperLocale.Get("panel.row.thickness"), key, spare: SpareTall);
+        var label = hand.Tool.Thickness is null ? ShaperLocale.Get("hints.taller_flatter") : ShaperLocale.Get("panel.row.thickness");
+        if (hand.Shortcuts.Hint(ShaperHint.Wheel(label, "Shift")) is not { } size) return;
+        string? key = size.Input == ShaperHintInput.Key ? hand.KeyFor(HandKeys.Lift) : hand.KeyFor(HandKeys.Tall);
+        if (key is null) return;
+        row.Add(size with { Key = size.Input == ShaperHintInput.Key ? key + " + " + size.Key : key, Spare = SpareTall });
     }
 
     private static void Lift(List<ShaperHint> row, HandState hand)

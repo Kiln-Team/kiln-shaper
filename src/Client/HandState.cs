@@ -261,7 +261,7 @@ public sealed class HandState
         HandKeys.Mirror => Shortcuts.Named("mirror"),
         HandKeys.Size => Shortcuts.NamedPair("grow", "shrink", ShaperLocale.Get("wheel_keys.size")),
         HandKeys.Lift => Shortcuts.Named("height"),
-        HandKeys.Tall => Shortcuts.Named("height") is { } held ? "Shift + " + held : null,
+        HandKeys.Tall => (Shortcuts["height"].Mods & KeyMods.Shift) == 0 && Shortcuts.Named("height") is { } held ? "Shift + " + held : null,
         HandKeys.Distance => Shortcuts.NamedPair("up", "down", ShaperLocale.Get("wheel_keys.direction")),
         HandKeys.Strength or HandKeys.FineTurn => Shortcuts.NamedPair("stronger", "weaker", ShaperLocale.Get("wheel_keys.strength")),
         HandKeys.TakeMaterial => Shortcuts.Named("sample"),

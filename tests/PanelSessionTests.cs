@@ -30,6 +30,8 @@ public sealed class PanelSessionTests
         public ShaperTarget? Target { get; set; }
         public CellBox? Copy { get; set; }
         public CopyHold? CopyHold { get; set; }
+        public IShaperPanel? HoldPanel { get; set; }
+        public ShaperArgs? WithHoldPoint(string op, ShaperArgs? args, SelectionWire? area) => HoldPanel?.WithHoldPoint(op, args, area) ?? args;
         public KilnShaper.Preview.HoldBy HoldBy { get; set; }
         public List<(uint Id, string Op, ShaperArgs Args, RequestFlags Flags, SelectionWire? Selection, long Seed)> Sent = [];
         public List<uint> Cancelled = [];

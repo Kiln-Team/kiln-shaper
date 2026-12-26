@@ -56,6 +56,9 @@ public static class EditOperations
     public static List<CellChange> Floor(CellVolume volume, Selection selection, CellMask mask, ICellPattern pattern, int layers)
     {
         if (layers <= 0) throw new ArgumentOutOfRangeException(nameof(layers));
+        // Only a curve can leave a gap in a vertical column. Else a single look down finds the bottom layers.
+        if (selection.Kind != SelectionKind.Curve)
+            return Set(volume, selection, mask.And(new((_, p, _) => !selection.ContainsOffset(p, new CellPos(0, -layers, 0)))), pattern);
         return Set(volume, selection, mask.And(new((_, p, _) =>
         {
             for (int below = 1; below <= layers; below++)

@@ -4,14 +4,14 @@
 
 Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.
 
-- **Hold it by**, new on the Paste page and beside a Blueprint, picks the spot of the build that goes where you point: **Side** (the middle of the side toward you, as before; press it again for the other sides), **Middle** of its floor, its lowest **Corner**, or a point of its own. A build 10 m wide held by its side puts 5 m on your crosshair, ready for the middle of a road.
+- **Hold it by** on the Paste page and beside a Blueprint picks the spot that goes where you point. Choose **Side** for the middle of the side toward you, **Middle** for the centre of the floor, **Corner** for the lowest corner or **Own point** for a spot you chose. Press **Side** again for the other sides. If the middle falls between cells, Shaper picks the one nearer the lowest corner.
 - The mark button puts that same spot on the mark. With Side that is now the middle of the side toward you, no longer the lowest corner: pick Corner once for that, and Shaper remembers it.
 - Give a build a point of its own: mark its area, press **Choose it** on the Copy page or under Save Blueprint, and click the spot. The next copy, cut or Blueprint takes it along, also to the players you share it with.
 - A gold diamond in a small ring shows the spot in the world, and <kbd>R</kbd> and <kbd>M</kbd> turn and mirror the build round it.
 - Typed: `hold=x,y,z` on `//copy`, `//cut` and `//bp save`.
 - A setting you change in Kiln's Mods menu counts at once. Before, the side panel's edge, the reminders, the brush preview and the wall outlines waited for the next game start. **Settings** now also says when the edge you chose is too narrow for the side panel.
 - Previews are easier to read: their tops are lighter and their sides darker, so you see roofs, walls and openings instead of one colored patch.
-- <kbd>Shift</kbd> + <kbd>Q</kbd> + wheel makes a shape in your hand taller or flatter, also once it is set down.
+- <kbd>Shift</kbd> + <kbd>Q</kbd> + wheel adjusts the height of shapes with a **Height** slider, even after you set them down.
 - Box floor and Round floor have a **Thickness**, 1 to 32 cells, on their cards and on the same keys. Typed: `thickness=` on `//floor` and `//masonry`.
 
 ## 1.14.0 — Walls that hold water, and props along a line

@@ -108,6 +108,22 @@ public sealed class SchematicTests
         Assert.True(header.PackedLength > 0);
     }
 
+    [Theory]
+    [InlineData(-257, false)]
+    [InlineData(-256, true)]
+    [InlineData(258, true)]
+    [InlineData(259, false)]
+    [InlineData(int.MinValue, false)]
+    public void LibraryOffersOnlyPointsWithinReachOfThisBuild(int x, bool offered)
+    {
+        using var input = new MemoryStream(WithHeader(h =>
+        {
+            h["anchor"] = new JsonArray(x, 0, 0);
+            h["shaper"] = new JsonObject { ["holdPoint"] = true };
+        }));
+        Assert.Equal(offered, SchematicHeaders.Read(input).Shaper!.HoldPoint);
+    }
+
     internal static byte[] WithHeader(Action<JsonObject> change)
     {
         var bytes = Fixture;

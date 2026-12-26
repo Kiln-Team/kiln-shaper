@@ -123,6 +123,22 @@ public sealed class SaveBlueprintTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_keeps_the_point_chosen_when_pressed_even_if_cleared_while_checking_the_name()
+    {
+        var session = new PanelSessionTests.Session();
+        using var actions = Actions(session);
+        using var panel = new ShaperPanel(session) { BlueprintActionsOverride = actions, EscapeToast = _ => { } };
+        session.HoldPanel = panel;
+        panel.OpenJob("copy");
+        Assert.True(panel.ChoosePoint());
+        panel.ArmedTool!.Primary(new(new(1, 0, 1), false, Kiln.KeyMods.None, false));
+        Assert.True(panel.PressSaveBlueprint());
+        panel.ClearPoint();
+        await Serve(actions, session, ShareTests.FileBytes(8));
+        Assert.Equal("1,0,1", Assert.Single(session.Sent, s => s.Op == "schem").Args.Get("hold"));
+    }
+
+    [Fact]
     public async Task A_copy_only_the_server_still_has_asks_too_and_nothing_is_sent_to_save()
     {
         var session = new PanelSessionTests.Session(); using var actions = Actions(session);

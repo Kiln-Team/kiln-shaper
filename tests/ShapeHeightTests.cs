@@ -47,7 +47,8 @@ public sealed class ShapeHeightTests
         using var panel = Panel(session);
         Assert.True(panel.Choose("shapes", id));
         var tool = panel.ArmedTool!;
-        bool tall = ShapeChoices.HasHeight(v.Op, v.Value), floor = ShapeChoices.IsFloor(v.Op, v.Value);
+        bool floor = id is BoxFloor or RoundFloor;
+        bool tall = !floor && id is not ("shapes.sphere" or "shapes.hollowsphere" or "shapes.line");
 
         Assert.True(tool.TryWheel(2, KeyMods.Shift, vertical: true));
 
@@ -112,8 +113,10 @@ public sealed class ShapeHeightTests
         var tool = panel.ArmedTool!;
         tool.Primary(new(At, false, KeyMods.None, false));
         var first = session.Sent.Last(s => s.Op == v.Op);
-        session.Answer(first.Id);
+        session.Surface(first.Id, 1);
+        session.AnswerWith(first.Id, v.Op, "Ready", ShaperArgs.Empty);
         panel.Tick();
+        Assert.Equal(PreviewPhase.Ready, panel.State.Phase);
 
         Assert.True(tool.TryWheel(2, KeyMods.Shift, vertical: true));
         now += 1000;
@@ -126,6 +129,42 @@ public sealed class ShapeHeightTests
         Assert.Equal((a.X, a.Z, a.SizeX, a.SizeZ), (b.X, b.Z, b.SizeX, b.SizeZ));
         // the foot stays; the Oval grows round its middle, as with its slider
         Assert.Equal(v.Op == "ellipsoid" ? a.Y - 1 : a.Y, b.Y);
+    }
+
+    [Fact]
+    public async Task A_fast_wheel_keeps_Enter_off_the_previous_floor_until_the_last_thickness_is_ready()
+    {
+        long now = 1000;
+        var session = new PanelSessionTests.Session();
+        using var panel = Panel(session, () => now);
+        Assert.True(panel.Choose("shapes", BoxFloor));
+        var tool = panel.ArmedTool!;
+        tool.Primary(new(At, false, KeyMods.None, false));
+        Assert.True(tool.TryWheel(2, KeyMods.Shift, vertical: true));
+        var first = session.Sent[^1];
+        Assert.Equal(3, first.Selection!.Bounds.SizeY);
+        Assert.True(tool.TryWheel(1, KeyMods.Shift, vertical: true));
+        session.Surface(first.Id, 1);
+        session.AnswerWith(first.Id, first.Op, "Ready", ShaperArgs.Empty);
+        panel.Tick();
+        Assert.Equal(PreviewPhase.Ready, panel.State.Phase);
+        Assert.False(panel.Apply());
+
+        now += 1000;
+        panel.Tick();
+        var last = session.Sent[^1];
+        Assert.NotEqual(first.Id, last.Id);
+        Assert.Equal(4, last.Selection!.Bounds.SizeY);
+        session.Surface(last.Id, 1);
+        session.AnswerWith(last.Id, last.Op, "Ready", ShaperArgs.Empty);
+        panel.Tick();
+        Assert.Equal(PreviewPhase.Ready, panel.State.Phase);
+        Assert.True(panel.Apply());
+        var sent = session.Sent[^1];
+        Assert.Equal(last.Selection, sent.Selection);
+        Assert.False(sent.Flags.HasFlag(RequestFlags.Preview));
+        var cells = await Build(false, new ShaperRequest(1, sent.Op, sent.Selection, sent.Args, sent.Flags, sent.Seed));
+        AssertRows(cells, At.Y, 4, 81);
     }
 
     // ---- a thick floor ----
@@ -302,6 +341,22 @@ public sealed class ShapeHeightTests
         Assert.True(KeyBindings.Rebind("kiln-shaper.tool.height", "V"));
         r.Tick();
         Assert.Contains(r.Hints.Top!.Hints, h => h is { Input: ShaperHintInput.Wheel, Key: "Shift + V" });
+        r.Input.Press(0x56, KeyMods.Shift);
+        r.Input.Options.OnWheel!(new(1, false, KeyMods.Shift));
+        r.Tick();
+        Assert.Equal((10, 0), (r.Client.Hand.Tool.Height, r.Client.Hand.Tool.Lift));
+        r.Input.Release(0x56);
+
+        Assert.True(KeyBindings.Rebind("kiln-shaper.tool.grow", "J"));
+        Assert.True(KeyBindings.Rebind("kiln-shaper.tool.shrink", "K"));
+        r.Tick();
+        Assert.Contains(r.Hints.Top!.Hints, h => h is { Input: ShaperHintInput.Key, Key: "V + J / K" });
+        r.Input.Press(0x56);
+        r.Input.Press(0x4A);
+        r.Tick();
+        Assert.Equal(11, r.Client.Hand.Tool.Height);
+        r.Input.Release(0x4A);
+        r.Input.Release(0x56);
     });
 
     // ---- helpers ----

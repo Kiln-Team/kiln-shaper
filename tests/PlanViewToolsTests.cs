@@ -39,6 +39,31 @@ public sealed partial class PlanViewTests
     }
 
     [Fact]
+    public void Shift_before_Q_in_Plan_View_thickens_a_floor_and_leaves_its_width_alone()
+    {
+        using var rig = new PlanTestRig();
+        Assert.True(rig.Feature.Enter());
+        using var panel = new ShaperPanel(rig.Session);
+        panel.SetMaterials([new(9, "Stone Block", "Blocks", new(77), new(1, 2, 3, 4))]);
+        panel.SetGrid(.5, default);
+        panel.SetMaterial(9);
+        Assert.True(panel.Choose("shapes", "shapes.masonry.RoundFloor"));
+        rig.ArmedTool = panel.ArmedTool;
+        var before = rig.ArmedTool!.InHand!.Value;
+        var key = new KeyPress(ShaperInput.Q, 0, KeyMods.Shift, true, false, false, false);
+        Assert.True(rig.Feature.OnHeldKey(key));
+        Assert.True(rig.Feature.OnKeyInput(new KeyPress(0x100, 0, KeyMods.Shift, true, false, false, true)));
+        var after = rig.ArmedTool.InHand!.Value;
+        Assert.Equal((before.Size, 2, 0), (after.Size, after.Thickness, after.Lift));
+        rig.Feature.OnKeyInput(key with { Down = false });
+        rig.Bindings.SetForTest(PlanViewBindingMap.Default.With(PlanViewAction.PanForward, "Shift+Q"));
+        Assert.True(rig.Feature.OnHeldKey(key));
+        Assert.True(rig.Feature.OnKeyInput(new KeyPress(0x100, 0, KeyMods.Shift, true, false, false, true)));
+        Assert.Equal(2, rig.ArmedTool.InHand!.Value.Thickness);
+        Assert.NotEqual(before.Size, rig.ArmedTool.InHand!.Value.Size);
+    }
+
+    [Fact]
     public void Alt_wheel_in_Plan_View_turns_the_prop_and_doesnt_zoom()
     {
         using var rig = new PlanTestRig();

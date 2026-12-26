@@ -142,8 +142,8 @@ Shaper mode; the hotbar doesn't scroll and your weapon isn't drawn.
 | Middle click | [Take the material](#brushes-and-materials) you aim at |
 | Wheel | Push or pull the side of the area you look at. An area marked flat grows up first. With no area yet, or with something in your hand: move the aim point nearer or farther (2 to 64 m) |
 | <kbd>Shift</kbd> + wheel | Grow or shrink the area on every side. With a brush or a shape in your hand: its size |
-| <kbd>Q</kbd> + wheel | Move the area up or down. With something in your hand: its height |
-| <kbd>Shift</kbd> + <kbd>Q</kbd> + wheel | With a [shape](#shapes) in your hand: taller or flatter. With a floor: its thickness |
+| <kbd>Q</kbd> + wheel | Lift or lower the area or the build in your hand |
+| <kbd>Shift</kbd> + <kbd>Q</kbd> + wheel | Adjust a [shape](#shapes)'s height or a floor's thickness |
 | <kbd>Alt</kbd> + wheel | A brush's strength. With a prop in your hand: [turn it](#turn-an-object) 5°, with <kbd>Shift</kbd> 1° |
 | <kbd>Ctrl</kbd> + wheel | The next or previous tool of the same kind |
 | Hold <kbd>Tab</kbd> | [The tool ring](#the-tool-ring-and-the-cards). A quick tap keeps it open for clicks |
@@ -369,9 +369,10 @@ in one change counts the whole row. If a row fails or you stop it halfway, what 
 Shapes go where you aim, or fill the area you marked with **Fit the marked area**. **Thick line** goes from one point to
 another: left click where it starts, then where it ends.
 
-<kbd>Shift</kbd> + <kbd>Q</kbd> + wheel makes a shape **taller or flatter**, one cell a step, in your hand or set down,
-without opening its card. A floor has a **Thickness** instead, 1 to 32 cells, on its card and on the same keys: it grows
-upward from the cell you aim at, and in a marked area from the area's lowest layer, never past the area.
+If the card has a **Height** slider, <kbd>Shift</kbd> + <kbd>Q</kbd> + wheel changes the height one cell at a time,
+in your hand or set down. For a **Box floor** or **Round floor**, the same keys change **Thickness** from 1 to 32 cells.
+The floor grows up from the cell you aim at. In a marked area it starts at the bottom and stops at the top.
+For a Ball, Hollow ball or Thick line, these keys lift or lower the shape.
 
 **Wedge** is a ramp: nothing at its low side, full height at the back, as wide as the area. **Face me** turns the low side
 toward you; or pick north, east, south or west, and <kbd>R</kbd> turns it a quarter while you aim. **Free** climbs evenly
@@ -446,16 +447,19 @@ small ring shows the spot in the world, and <kbd>R</kbd> and <kbd>M</kbd> turn a
 build a point of its own, mark its area, press **Choose it** beside **Own point** on the Copy page (or under **Save
 Blueprint**) and click the spot; the next Copy, Cut or Save Blueprint takes it along. It stays while you make the area
 bigger or smaller round it or move the area a little, and goes when you mark another one. A copy or Blueprint with a
-point of its own is held by it until you pick something else for it.
+point of its own is held by it until you pick something else for it. On a 1.14.0 server you can still pick Side, Middle
+or Corner. Keep the original Blueprint if you want its own point later. Saving a new copy on that server loses the choice.
 
 **An exact spot.** `//sel`, `//shift`, `//expand` and `//contract` also say where the marked area starts, as `at=x,y,z`.
 Type that after `//paste`, and the lowest corner of your copy goes exactly there. `at=` counts cells, two to a metre; for a
 place in metres, from a map for example, type `x= y= z=` instead. `//pos1` and `//pos2` take both too. Without typing: mark the spot and
 press **Put its side on the mark** (or its middle, corner or point, as you hold it) on the Paste page, and the preview
-stands with that spot on the mark. Before 1.15.0 it was always the lowest corner; choose **Corner** for that. On a marked
-area, Side and Middle go to the same spot of the area's floor, Corner and Own point to its lowest corner. It stays there
-while you turn or lift it, so you can look from anywhere and press <kbd>Enter</kbd>. A copy taken with `hold=x,y,z`, or
-with a point you chose, needs no mark for this: a bare `//paste` puts that point where you stand.
+stands with that spot on the mark. Choose **Corner** for the way it worked before 1.15.0. With a whole area marked,
+**Side** lines up the middles of the matching sides at floor level. **Middle** lines up the centres of the two floors.
+When the middle falls between cells, Shaper picks the one nearer the lowest corner. **Corner** and **Own point** go
+to the area's lowest corner. Look from anywhere, turn or lift the preview, and press <kbd>Enter</kbd>.
+You can also type `hold=x,y,z` in world cells on `//copy`, `//cut` or `//bp save` from a marked area.
+A bare `//paste` puts the chosen point where you stand.
 
 **It replaces** on the card says what a paste may overwrite: **What it touches**, **Its whole box** or **Nothing**.
 Every object keeps its spot, turn and size. An object belongs to the area when the point it stands on is inside; if a

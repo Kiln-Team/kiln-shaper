@@ -47,7 +47,7 @@ public sealed class PreviewRenderer(IPreviewFaceBackend backend, Func<long>? clo
     private const double NativeReach = 65536;
 
     // One colour's faces and their batch. The render thread alone uses what isn't readonly.
-    private sealed class Layer(PreviewKind kind, Color colour, WorldFace[] faces, IReadOnlyList<BuildSurfaceFace> cells, ulong mark, WorldPosition origin, WorldPosition grid, double cellSize,
+    private sealed class Layer(PreviewKind kind, Color colour, WorldFace[] faces, IReadOnlyList<BuildSurfaceFace> cells, int[]? batchIndex, ulong mark, WorldPosition origin, WorldPosition grid, double cellSize,
         IPreviewFaceBatch? batch, bool hidden)
     {
         private bool hidden = hidden, ended = batch is null;
@@ -58,6 +58,8 @@ public sealed class PreviewRenderer(IPreviewFaceBackend backend, Func<long>? clo
         /// <summary>The kind's own colour, without the light on its sides.</summary>
         public Color Colour => colour;
         public WorldFace[] Faces => faces;
+        /// <summary>Plan View thins the original sequence, before the world's batch puts undersides first.</summary>
+        public WorldFace PlanFace(int i) => faces[batchIndex?[i] ?? i];
         /// <summary>The cell and the side of each face.</summary>
         public IReadOnlyList<BuildSurfaceFace> Cells => cells;
         /// <summary>What it shows, as one number (<see cref="Shows"/>).</summary>
@@ -103,7 +105,8 @@ public sealed class PreviewRenderer(IPreviewFaceBackend backend, Func<long>? clo
             return n;
         }
     }
-    public int FallbackBudget { get; set; } = 2_000;
+    private volatile int fallbackBudget = 2_000;
+    public int FallbackBudget { get => fallbackBudget; set => fallbackBudget = value; }
     /// <summary>Optional colour for each kind, the same on all sides (s5-holo: the brush hologram's blue and red). Null:
     /// <see cref="SurfacePreview.Colour"/> with light tops and darker sides (<see cref="Lit"/>).</summary>
     public Func<PreviewColour, Color>? Colours { get; init; }
@@ -137,16 +140,16 @@ public sealed class PreviewRenderer(IPreviewFaceBackend backend, Func<long>? clo
         var colour = Colours?.Invoke((PreviewColour)preview.Kind) ?? SurfacePreview.Colour((PreviewColour)preview.Kind);
         Span<Color> lit = stackalloc Color[6];
         for (int side = 0; side < lit.Length; side++) lit[side] = Colours is null ? Lit(colour, (BuildFaceDirection)side) : colour;
-        var cells = Colours is null ? UndersidesFirst(given) : given;
-        var faces = new WorldFace[cells.Count];
+        var batchIndex = Colours is null ? UndersidesFirst(given) : null;
+        var faces = new WorldFace[given.Count];
         double reach = 0;
         for (int i = 0; i < faces.Length; i++)
         {
-            var f = cells[i];
+            var f = given[i];
             if ((uint)f.Direction > (uint)BuildFaceDirection.PositiveZ) return false;
             double x = ((long)f.Cell.X - near.X) * size, y = ((long)f.Cell.Y - near.Y) * size, z = ((long)f.Cell.Z - near.Z) * size;
             reach = Math.Max(reach, Math.Max(Math.Abs(x), Math.Max(Math.Abs(y), Math.Abs(z))));
-            faces[i] = WorldFace.CellSide(new Vector3((float)x, (float)y, (float)z), (float)size, (WorldCellSide)f.Direction, lit[(int)f.Direction]);
+            faces[batchIndex?[i] ?? i] = WorldFace.CellSide(new Vector3((float)x, (float)y, (float)z), (float)size, (WorldCellSide)f.Direction, lit[(int)f.Direction]);
         }
 
         bool hide = hidden;
@@ -159,7 +162,7 @@ public sealed class PreviewRenderer(IPreviewFaceBackend backend, Func<long>? clo
             batch = backend.Create(faces, options with { Origin = origin, Hidden = hide, Priority = options.Priority + (int)preview.Kind });
             if (!batch.Live) { batch.Dispose(); batch = null; }
         }
-        Layer[] next = [.. now.Where(l => l.Kind != preview.Kind), new Layer(preview.Kind, colour, faces, cells, MarkOf(given), origin, grid, size, batch, hide)];
+        Layer[] next = [.. now.Where(l => l.Kind != preview.Kind), new Layer(preview.Kind, colour, faces, given, batchIndex, MarkOf(given), origin, grid, size, batch, hide)];
         layers = [.. next.OrderBy(l => l.Kind)];
         foreach (var layer in now)
             if (layer.Kind == preview.Kind) layer.Release();
@@ -291,7 +294,7 @@ public sealed class PreviewRenderer(IPreviewFaceBackend backend, Func<long>? clo
                 nearest = Math.Min(nearest, away);
                 // Where two colours lie on one side, the later kind is on top.
                 depths[orderedCount] = l * 1e-7 - away;
-                var f = layer.Faces[i];
+                var f = layer.PlanFace(i);
                 ordered[orderedCount++] = (new(f.Corner, f.EdgeU, f.EdgeV, Shade(layer.Colour, layer.Cells[i], row)), layer.Origin);
             }
         }
@@ -302,7 +305,7 @@ public sealed class PreviewRenderer(IPreviewFaceBackend backend, Func<long>? clo
     /// <summary>The face's front is toward the camera; <paramref name="away"/>: how far off its middle is, squared.</summary>
     private static bool LooksAt(Layer layer, int i, WorldPosition eye, out double away)
     {
-        var f = layer.Faces[i];
+        var f = layer.PlanFace(i);
         var middle = f.Corner + (f.EdgeU + f.EdgeV) / 2;
         double x = eye.X - layer.Origin.X - middle.X, y = eye.Y - layer.Origin.Y - middle.Y, z = eye.Z - layer.Origin.Z - middle.Z;
         away = x * x + y * y + z * z;
@@ -316,17 +319,16 @@ public sealed class PreviewRenderer(IPreviewFaceBackend backend, Func<long>? clo
 
     /// <summary>A batch draws its faces one over the other as they come, wherever the camera is. With the undersides first a floor's light top
     /// is never below its own dark bottom; all else keeps its order.</summary>
-    private static BuildSurfaceFace[] UndersidesFirst(IReadOnlyList<BuildSurfaceFace> faces)
+    private static int[]? UndersidesFirst(IReadOnlyList<BuildSurfaceFace> faces)
     {
-        var ordered = new BuildSurfaceFace[faces.Count];
-        int under = 0;
-        for (int i = 0; i < ordered.Length; i++) if (faces[i].Direction == BuildFaceDirection.NegativeY) under++;
-        for (int i = 0, u = 0, other = under; i < ordered.Length; i++)
-        {
-            var f = faces[i];
-            ordered[f.Direction == BuildFaceDirection.NegativeY ? u++ : other++] = f;
-        }
-        return ordered;
+        int under = 0, last = -1;
+        for (int i = 0; i < faces.Count; i++)
+            if (faces[i].Direction == BuildFaceDirection.NegativeY) { under++; last = i; }
+        if (last + 1 == under) return null; // already in order
+        var index = new int[faces.Count];
+        for (int i = 0, u = 0, other = under; i < index.Length; i++)
+            index[i] = faces[i].Direction == BuildFaceDirection.NegativeY ? u++ : other++;
+        return index;
     }
 
     /// <summary>A side's colour in the world: many see-through sides lie over each other there, and in one colour they are a single patch.</summary>

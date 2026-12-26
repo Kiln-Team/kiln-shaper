@@ -94,6 +94,12 @@ public sealed partial class SharePanelActions
         var selection = session.Selection.Selection;
         if (fromSelection && selection is null) { Say(ShaperLocale.Get("panel.save.no_area")); return; }
         if (selection is not null) selection = selection with { Polygon = selection.Polygon.ToArray() };
+        var args = new ShaperArgs().Set("action", "save").Set("#0", "save").Set("name", safe).Set("#1", safe)
+            .Set("clipboard", !fromSelection);
+        if (!includeTerrain) args.Set("terrain", "no");
+        if (!includeProps) args.Set("props", "no");
+        // The player may already be choosing another point when the server answers the name check.
+        if (fromSelection) args = session.WithHoldPoint("schem", args, selection) ?? args;
         Run(async cancel =>
         {
             if (!replace && await IsTakenAsync(safe, cancel).ConfigureAwait(false))
@@ -102,10 +108,6 @@ public sealed partial class SharePanelActions
                 Say(ShaperLocale.Get("panel.save.taken", safe));
                 return;
             }
-            var args = new ShaperArgs().Set("action", "save").Set("#0", "save").Set("name", safe).Set("#1", safe)
-                .Set("clipboard", !fromSelection);
-            if (!includeTerrain) args.Set("terrain", "no");
-            if (!includeProps) args.Set("props", "no");
             var saved = await SendAsync("schem", args, cancel, fromSelection ? selection : null).ConfigureAwait(false);
             // The inbox keeps spaces while disk names use underscores. A replacement also keeps its earlier stored spelling.
             string kept = await PullAsync(saved.GetString("saved.name", safe.Replace('_', ' ')), false, cancel, replace).ConfigureAwait(false);

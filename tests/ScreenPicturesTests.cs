@@ -164,6 +164,19 @@ public sealed class ScreenPicturesTests
             ("13w-copy-hold-middle", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Calm(); s.Open("copy"); s.Tile("copy", "copy.paste"); s.Do(p => p.PickHold(KilnShaper.Preview.HoldBy.Middle)); }),
             ("13x-copy-hold-corner", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Calm(); s.Open("copy"); s.Tile("copy", "copy.paste"); s.Do(p => p.PickHold(KilnShaper.Preview.HoldBy.Corner)); }),
             ("13y-copy-hold-own", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Open("copy"); s.ChooseSpot(ScreenStage.House0); s.Copy(); s.Calm(); s.Open("copy"); s.Tile("copy", "copy.paste"); }),
+            ("13zh-paste-fit-costs", true, s => s.FittedPaste()),
+            ("13zi-paste-fit-details", true, s => { s.FittedPaste(); s.Set("siteDetailsOpen", true); }),
+            ("13zg-copy-save-point", true, s =>
+            {
+                s.SaveBlueprints(); s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Calm(); s.Open("copy");
+                s.Set("blueprintSaveOpen", true); s.ChooseSpot(ScreenStage.House0);
+            }),
+            ("13zf-paste-save-point", true, s =>
+            {
+                s.SaveBlueprints(); s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Calm(); s.Open("copy"); s.Tile("copy", "copy.paste");
+                s.Do(p => { p.SetSiteFit(true); p.SetLineUpPieces(true); p.PickHold(KilnShaper.Preview.HoldBy.Middle); });
+                s.Set("blueprintSaveOpen", true); s.ChooseSpot(ScreenStage.House0);
+            }),
             ("13z-held-by-side", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Pick("copy", "copy.paste"); s.LookFrom(new(-4.5f, 27, 5), new(1.5f, 20.5f, 13), new(1.25, 20, 12.75)); }),
             ("13za-held-by-middle", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Pick("copy", "copy.paste"); s.Do(p => p.PickHold(KilnShaper.Preview.HoldBy.Middle)); s.LookFrom(new(-4.5f, 27, 5), new(1.5f, 20.5f, 13), new(1.25, 20, 12.75)); }),
             ("13zb-held-by-corner", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Pick("copy", "copy.paste"); s.Do(p => p.PickHold(KilnShaper.Preview.HoldBy.Corner)); s.LookFrom(new(-4.5f, 27, 5), new(1.5f, 20.5f, 13), new(1.25, 20, 12.75)); }),
@@ -892,6 +905,18 @@ internal sealed unsafe class ScreenStage : IDisposable
     public void Flat() => On(() => client!.Send("curve", new ShaperArgs().Set("#0", "flat")));
 
     /// <summary>What a server finds when it fits the copy to the ground (this one has no objects to measure, so it can't).</summary>
+    public void FittedPaste()
+    {
+        SaveBlueprints(); ModeOn(); MarkArea(); House(); Copy(); Calm(); Open("copy"); Tile("copy", "copy.paste");
+        Do(p => { p.SetSiteFit(true); p.SetLineUpPieces(true); p.PickHold(KilnShaper.Preview.HoldBy.Middle); });
+        FitPreview();
+        Set("<SitePreview>k__BackingField", Panel.SitePreview! with
+        {
+            MaterialBill = string.Join(", ", new[] { "Stone", "Wood", "Ancient Land Stone", "Rough Stone Block", "Tarred Wood Block" }.Select(n => MadeUp.Name(n) + " ×123")),
+            PropsAtRisk = 3, PropsRiskNote = string.Join(", ", Enumerable.Repeat(MadeUp.Name("Medieval wooden chair"), 3)),
+        });
+    }
+
     public void FitPreview() => Set("<SitePreview>k__BackingField", SitePreviewState.Parse(new ShaperArgs().Set(SiteArgs.ResultMode, 1).Set(SiteArgs.ResultOk, 1)
         .Set(SiteArgs.ResultFootprint, "14,7,8").Set(SiteArgs.ResultAddWrites, 784).Set(SiteArgs.ResultClearWrites, 126).Set(SiteArgs.ResultSupportWrites, 38)
         .Set(SiteArgs.ResultDeepest, 5).Set(SiteArgs.ResultBill, MadeUp.Name("Stone") + " ×784, " + MadeUp.Name("Wood") + " ×38"), .5, default)!);

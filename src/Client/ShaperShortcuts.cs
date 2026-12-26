@@ -169,6 +169,18 @@ internal sealed class ShortcutMap
         return false;
     }
 
+    // Shift may already be down when the player presses the height key. An explicit binding wins.
+    internal KeyChord HeightWithShift
+    {
+        get
+        {
+            var key = this["height"];
+            if (key.IsNone || key.VirtualKey >= 0x100) return KeyChord.None;
+            var shifted = new KeyChord(key.VirtualKey, key.Mods | KeyMods.Shift);
+            return Binds(shifted) ? KeyChord.None : shifted;
+        }
+    }
+
     public string? PanelKey(KeyChord key)
     {
         if (key.IsNone) return null;
@@ -207,6 +219,9 @@ internal sealed class ShortcutMap
             if (key.Mods == KeyMods.None && key == target) plain.Add(key.VirtualKey);
             else chords.Add(key);
         }
+        var taller = HeightWithShift;
+        if (!taller.IsNone && !plain.Contains(taller.VirtualKey) && actions.TryAdd(taller, Rows[Index["height"]].Original))
+            chords.Add(taller);
         // sample-review (HTR: Mouse4 = Back): the mouse's Back button peels one layer in the world too, as it does in the ring,
         // the cards and the side panel. The same rule as there: only while Shaper takes Esc, "back" keeps Esc (a rebound
         // "back" is the player's one Back key) and plain Mouse4 is none of Shaper's own keys.

@@ -191,11 +191,8 @@ internal static class ClipboardArgs
     /// <summary>Whether a point, counted from the low corner of a copy of this size, is within
     /// <see cref="SchemOperation.MaxFileOffsetReach"/> cells of it on every side. A file, a command and a server are all asked:
     /// none of them may put a paste where the player can't see it.</summary>
-    public static bool PointInReach(long x, long y, long z, int sizeX, int sizeY, int sizeZ)
-    {
-        static bool Near(long at, int size) => at >= -SchemOperation.MaxFileOffsetReach && at <= size - 1L + SchemOperation.MaxFileOffsetReach;
-        return Near(x, sizeX) && Near(y, sizeY) && Near(z, sizeZ);
-    }
+    public static bool PointInReach(long x, long y, long z, int sizeX, int sizeY, int sizeZ) =>
+        new Core.Schematics.SchematicSize(sizeX, sizeY, sizeZ).PointInReach(x, y, z);
     /// <summary>The copy offset after a quarter turn about the player's cell centre, matching CellClipboard.Rotate: (x, z) to (z, -x).</summary>
     public static SCellPos? Turned(SCellPos? offset, SCellBox size, int degrees)
     {
