@@ -29,6 +29,41 @@ public sealed class PanelRendererTests
     }
     private static ShaperPreview Layer(uint id = 1, PreviewKind kind = PreviewKind.Added, int count = 2) =>
         new(id, kind, .5, default, Enumerable.Repeat(new BuildSurfaceFace(new(1, 2, 3), BuildFaceDirection.PositiveY, 1, BuildBlockKind.Terrain), count).ToArray(), false, count);
+    private static Color Top(PreviewColour kind) => PreviewRenderer.Lit(SurfacePreview.Colour(kind), BuildFaceDirection.PositiveY);
+
+    [Theory] [InlineData(PreviewKind.Added)] [InlineData(PreviewKind.Removed)] [InlineData(PreviewKind.Repainted)] [InlineData(PreviewKind.Touched)]
+    public void A_preview_has_light_tops_and_darker_sides_in_its_own_colour(PreviewKind kind)
+    {
+        var backend = new Backend(); using var r = new PreviewRenderer(backend); r.Begin(1);
+        BuildFaceDirection[] sides = [.. Enum.GetValues<BuildFaceDirection>().OrderBy(s => s != BuildFaceDirection.NegativeY)]; // as they are drawn
+        Assert.True(r.Add(Layer(kind: kind) with { Faces = [.. sides.Select(s => new BuildSurfaceFace(new(1, 2, 3), s, 1, BuildBlockKind.Terrain))] }));
+        var own = SurfacePreview.Colour((PreviewColour)kind);
+        Color Of(BuildFaceDirection side) => backend.Batches[0].Faces[Array.IndexOf(sides, side)].Color;
+        static int Light(Color c) => c.R + c.G + c.B;
+        int[] steps = [Light(Of(BuildFaceDirection.PositiveY)), Light(own), Light(Of(BuildFaceDirection.PositiveX)), Light(Of(BuildFaceDirection.PositiveZ)), Light(Of(BuildFaceDirection.NegativeY))];
+        Assert.All(steps.Zip(steps.Skip(1)), p => Assert.True(p.First > p.Second + 10, string.Join(" ", steps)));
+        Assert.Equal((Of(BuildFaceDirection.PositiveX), Of(BuildFaceDirection.PositiveZ)), (Of(BuildFaceDirection.NegativeX), Of(BuildFaceDirection.NegativeZ)));
+        // still the same colour, and as see-through as ever
+        static int Strongest(Color c) => c.R > c.G ? c.R > c.B ? 0 : 2 : c.G > c.B ? 1 : 2;
+        Assert.All(sides, s => Assert.Equal((Strongest(own), own.A), (Strongest(Of(s)), Of(s).A)));
+        // Kinds stay apart from each other on every side.
+        Assert.All(sides, s => Assert.Equal(4, Enum.GetValues<PreviewColour>().Select(k => PreviewRenderer.Lit(SurfacePreview.Colour(k), s)).Distinct().Count()));
+    }
+
+    [Fact] public void Undersides_are_drawn_first_and_the_same_preview_is_still_known_again()
+    {
+        var backend = new Backend(); using var r = new PreviewRenderer(backend); r.Begin(1);
+        BuildSurfaceFace At(int x, BuildFaceDirection side) => new(new(x, 0, 0), side, 1, BuildBlockKind.Terrain);
+        var preview = Layer() with { Faces = [At(0, BuildFaceDirection.PositiveX), At(1, BuildFaceDirection.NegativeY), At(2, BuildFaceDirection.PositiveY), At(3, BuildFaceDirection.NegativeY), At(4, BuildFaceDirection.PositiveZ)] };
+        Assert.True(r.Add(preview));
+        var own = SurfacePreview.Colour(PreviewColour.Added);
+        BuildFaceDirection[] order = [BuildFaceDirection.NegativeY, BuildFaceDirection.NegativeY, BuildFaceDirection.PositiveX, BuildFaceDirection.PositiveY, BuildFaceDirection.PositiveZ];
+        Assert.Equal(order.Select(d => PreviewRenderer.Lit(own, d)), backend.Batches[0].Faces.Select(f => f.Color));
+        // each face where its cell is: x of the cell's low corner, from the preview's first cell; an east side is half a metre on
+        Assert.Equal([.5f, 1.5f, .5f, 1, 2], backend.Batches[0].Faces.Select(f => Math.Min(f.Corner.X, Math.Min(f.Corner.X + f.EdgeU.X, f.Corner.X + f.EdgeV.X))));
+        Assert.True(r.Shows([preview]));
+    }
+
     private static int Drawn(PreviewRenderer r, bool hud = true)
     {
         int n = 0;
@@ -55,7 +90,7 @@ public sealed class PanelRendererTests
         Assert.Equal([10, 11, 12], backend.Batches.Select(b => b.Faces.Length));
         Assert.All(backend.Batches, b => Assert.False(b.Disposed));
         for (int i = 0; i < kinds.Length; i++)
-            Assert.All(backend.Batches[i].Faces, f => Assert.Equal(SurfacePreview.Colour((PreviewColour)kinds[i]), f.Color));
+            Assert.All(backend.Batches[i].Faces, f => Assert.Equal(Top((PreviewColour)kinds[i]), f.Color));
         Assert.Equal(33, r.FaceCount);
         r.Clear(); Assert.All(backend.Batches, b => Assert.True(b.Disposed));
     }
@@ -137,7 +172,7 @@ public sealed class PanelRendererTests
         Assert.Equal(expected, r.DrawFallback(one, (l, f, _) => l.Add(f.Color)));
         r.DrawFallback(two, (l, f, _) => l.Add(f.Color));
         Assert.Equal(one, two);
-        if (expected >= 7) Assert.InRange(one.Count(c => c == SurfacePreview.Colour(PreviewColour.Removed)), expected / 3 - 1, expected / 3 + 1);
+        if (expected >= 7) Assert.InRange(one.Count(c => c == Top(PreviewColour.Removed)), expected / 3 - 1, expected / 3 + 1);
     }
 
     [Fact] public void Faces_are_rebased_near_the_preview_instead_of_exceeding_the_native_origin_range()

@@ -136,6 +136,12 @@ internal static class TargetLook
     /// <summary>How near (metres) the area has to be for its grid to stay outside Shaper mode.</summary>
     public const double GridHandRange = 64;
 
+    // ---- a preview in the world ----
+
+    /// <summary>How far its tops go toward white, and how light its sides are, its own colour being 1: east and west, north and south,
+    /// undersides.</summary>
+    public const float PreviewTop = .25f, PreviewSideX = .85f, PreviewSideZ = .68f, PreviewUnder = .6f;
+
     // ---- a preview over Plan View's picture ----
 
     /// <summary>How strong its faces are there, as a share of a preview's usual alpha (the ground behind them is far away and flat), and what

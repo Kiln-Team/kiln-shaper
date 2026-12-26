@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.15.0 — Hold a build by the spot you choose
+## 1.15.0 — Hold a build by the spot you choose, taller shapes and clearer previews
 
 Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.
 
@@ -10,6 +10,7 @@ Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer
 - A gold diamond in a small ring shows the spot in the world, and <kbd>R</kbd> and <kbd>M</kbd> turn and mirror the build round it.
 - Typed: `hold=x,y,z` on `//copy`, `//cut` and `//bp save`.
 - A setting you change in Kiln's Mods menu counts at once. Before, the side panel's edge, the reminders, the brush preview and the wall outlines waited for the next game start. **Settings** now also says when the edge you chose is too narrow for the side panel.
+- Previews are easier to read: their tops are lighter and their sides darker, so you see roofs, walls and openings instead of one colored patch.
 - <kbd>Shift</kbd> + <kbd>Q</kbd> + wheel makes a shape in your hand taller or flatter, also once it is set down.
 - Box floor and Round floor have a **Thickness**, 1 to 32 cells, on their cards and on the same keys. Typed: `thickness=` on `//floor` and `//masonry`.
 

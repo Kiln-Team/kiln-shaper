@@ -567,7 +567,7 @@ public sealed class BrushHologramTests
     }
 
     [Fact]
-    public void The_panel_renderer_keeps_its_exact_default_colours_and_options()
+    public void The_panel_renderer_keeps_its_exact_default_colours_and_options_and_a_hologram_is_one_colour_on_all_sides()
     {
         var backend = new Backend();
         using var r = new PreviewRenderer(backend);
@@ -576,12 +576,20 @@ public sealed class BrushHologramTests
             Assert.True(r.Add(new ShaperPreview(1, kind, .5, default,
                 [new BuildSurfaceFace(new((int)kind, 0, 0), BuildFaceDirection.PositiveY, 1, BuildBlockKind.Terrain)], false, 1)));
         var batches = backend.Batches;
-        Assert.Equal([new Color(65, 220, 100, 115),     // added: green
-            new Color(240, 75, 65, 115),                // removed: red
-            new Color(65, 135, 245, 115),               // repainted: blue
-            new Color(245, 210, 65, 115)],              // touched by a paste: yellow
-            batches.Select(b => Assert.Single(b.Faces).Color));
-        for (int i = 0; i < 4; i++) Assert.Equal(batches[i].Faces[0].Color, SurfacePreview.Colour((PreviewColour)i));
+        Color[] own = [new(65, 220, 100, 115),          // added: green
+            new(240, 75, 65, 115),                      // removed: red
+            new(65, 135, 245, 115),                     // repainted: blue
+            new(245, 210, 65, 115)];                    // touched by a paste: yellow
+        Assert.Equal(own, Enumerable.Range(0, 4).Select(i => SurfacePreview.Colour((PreviewColour)i)));
+        Assert.Equal(own.Select(c => PreviewRenderer.Lit(c, BuildFaceDirection.PositiveY)), batches.Select(b => Assert.Single(b.Faces).Color));
+        var brush = new Backend();
+        using (var h = new PreviewRenderer(brush) { Colours = HologramLook.Colour, Style = HologramLook.Style })
+        {
+            h.Begin(1);
+            Assert.True(h.Add(new ShaperPreview(1, PreviewKind.Added, .5, default,
+                [.. Enum.GetValues<BuildFaceDirection>().Select(s => new BuildSurfaceFace(new(0, 0, 0), s, 1, BuildBlockKind.Terrain))], false, 6)));
+            Assert.Equal(HologramLook.Colour(PreviewColour.Added), Assert.Single(brush.Batches[0].Faces.Select(f => f.Color).Distinct()));
+        }
         Assert.Equal([50, 51, 52, 53], batches.Select(b => b.Options.Priority)); // a later kind on top, as in one batch
         var options = backend.Shown!.Options;
         var plain = new WorldFaceOptions();
