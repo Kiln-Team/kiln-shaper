@@ -36,6 +36,7 @@ public sealed partial class ShaperPanel
             if (rows.Height) CellsOption(ui, k, "shape.height", ShaperLocale.Get("panel.row.height"), ref height, 1, 256);
         }
         if (rows.Thickness) CellsOption(ui, k, "shape.thickness", ShaperLocale.Get("panel.row.thickness"), ref thickness, 1, Ops.FloorLayers.Most);
+        if (FloorStopsAt(v) is { } high) CardRows.Note(ui, k, ShaperLocale.Get("panel.shapes.floor_area_low", high));
         if (rows.Depth) DrawArchDepth(ui, k);
         if (rows.Opening) DrawArchOpening(ui, k);
         if (v.Op == "wedge") DrawWedgeOptions(ui, k);
@@ -57,6 +58,11 @@ public sealed partial class ShaperPanel
             v.Op is "hollowsphere" or "arch" or "line" || floors && ShapeChoices.IsFloor(v.Op, v.Value),
             v.Op == "arch" && aims && !fits, v.Op == "arch" && aims);
     }
+
+    /// <summary>The marked area's height, where it keeps a floor thinner than its slider says; null: the floor is as thick as set.</summary>
+    internal int? FloorStopsAt(JobVariant v) =>
+        useSelectionSize && ThickensFloors && ShapeChoices.IsFloor(v.Op, v.Value) && session.Selection.Selection is { } area &&
+        AreaHeightShown(area.Bounds.SizeY) is var high && high < thickness ? high : null;
 
     private bool ThickensFloors => (session.ServerCan & ServerCan.ThickFloors) != 0;
 

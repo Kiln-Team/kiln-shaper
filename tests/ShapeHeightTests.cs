@@ -173,6 +173,10 @@ public sealed class ShapeHeightTests
         Assert.Equal(area, sent.Selection!.Bounds);
         var cells = await Build(false, new ShaperRequest(1, sent.Op, sent.Selection, sent.Args, RequestFlags.None, sent.Seed));
         AssertRows(cells, area.Y, rows, id == BoxFloor ? 81 : null);
+        // the card says why it isn't as thick as set
+        Assert.Equal(thick > rows ? 4 : null, panel.FloorStopsAt(Variant(id)));
+        panel.FitMarkedArea(false);
+        Assert.Null(panel.FloorStopsAt(Variant(id)));
     }
 
     [Theory]

@@ -479,6 +479,7 @@
     },
     "shapes": {
       "fit_area": "표시한 영역에 맞추기",
+      "floor_area_low": "표시한 영역의 높이가 {0}칸뿐입니다. 바닥을 더 두껍게 하려면 영역의 높이를 늘리세요.",
       "arch_open": "벽 뚫기",
       "wedge_low_side": "낮은 쪽",
       "wedge_face_me": "나를 향해",

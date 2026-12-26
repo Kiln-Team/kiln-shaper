@@ -91,6 +91,7 @@ public sealed class ScreenPicturesTests
             ("09b-floor-card", true, s => { s.ModeOn(); s.Calm(); s.Open("shapes"); s.Tile("shapes", "shapes.masonry.RoundFloor"); }),
             ("09c-floor-card-options", true, s => { s.ModeOn(); s.Calm(); s.Open("shapes"); s.Tile("shapes", "shapes.masonry.RoundFloor"); s.Do(p => p.ToggleMoreOptions()); }),
             ("09d-floor-card-area", true, s => { s.ModeOn(); s.MarkArea(); s.Calm(); s.Do(p => p.FitMarkedArea(true)); s.Open("shapes"); s.Tile("shapes", "shapes.masonry.RoundFloor"); s.Run(600); }),
+            ("09h-floor-card-area-low", true, s => { s.ModeOn(); s.MarkArea(); s.Calm(); s.Pick("shapes", "shapes.masonry.RoundFloor"); s.Do(p => p.ArmedTool!.TryWheel(11, KeyMods.Shift, true)); s.Do(p => p.FitMarkedArea(true)); s.Open("shapes"); s.Tile("shapes", "shapes.masonry.RoundFloor"); s.Run(600); }),
             ("09e-floor-thick-in-hand", true, s => { s.ModeOn(); s.Calm(); s.Pick("shapes", "shapes.masonry.RoundFloor"); s.Do(p => p.ArmedTool!.TryWheel(3, KeyMods.Shift, true)); s.Run(600); }),
             ("09f-cylinder-tall-in-hand", true, s => { s.ModeOn(); s.Calm(); s.Pick("shapes", "shapes.cyl"); s.Do(p => p.ArmedTool!.TryWheel(4, KeyMods.Shift, true)); s.Run(600); }),
             ("09g-cylinder-tall-set-down", true, s => { s.ModeOn(); s.Calm(); s.Pick("shapes", "shapes.cyl"); s.Run(600); s.Click(ShaperInput.Left); s.Do(p => p.ArmedTool!.TryWheel(4, KeyMods.Shift, true)); s.Run(1200); }),
