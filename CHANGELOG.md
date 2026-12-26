@@ -9,6 +9,7 @@ Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer
 - Give a build a point of its own: mark its area, press **Choose it** on the Copy page or under Save Blueprint, and click the spot. The next copy, cut or Blueprint takes it along, also to the players you share it with.
 - A small mark in the world shows the spot, and <kbd>R</kbd> and <kbd>M</kbd> turn and mirror the build round it.
 - Typed: `hold=x,y,z` on `//copy`, `//cut` and `//bp save`.
+- A setting you change in Kiln's Mods menu counts at once. Before, the side panel's edge, the reminders, the brush preview and the wall outlines waited for the next game start. **Settings** now also says when the edge you chose is too narrow for the side panel.
 
 ## 1.14.0 — Walls that hold water, and props along a line
 
