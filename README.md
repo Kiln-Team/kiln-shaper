@@ -1,23 +1,23 @@
 <p align="center">
-  <a href="https://github.com/frostdev-ops/kiln-shaper/releases"><img src="docs/readme/hero.webp" alt="Kiln Shaper, a world editor for Enshrouded" width="100%"></a>
+  <a href="https://github.com/Kiln-Team/kiln-shaper/releases"><img src="docs/readme/hero.webp" alt="Kiln Shaper, a world editor for Enshrouded" width="100%"></a>
 </p>
 
 <h3 align="center">A world editor for Enshrouded, built on Kiln.</h3>
 <p align="center">Mark an area, fill it, shape it, copy it and paste it. See every change before you make it, and undo it after.</p>
 
 <p align="center">
-  <a href="https://github.com/frostdev-ops/kiln-shaper/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/frostdev-ops/kiln-shaper?include_prereleases&sort=date&style=for-the-badge&label=release&labelColor=1a120e&color=ff6a1a"></a>
-  <a href="https://github.com/frostdev-ops/kiln-shaper/releases"><img alt="GitHub downloads" src="https://img.shields.io/github/downloads/frostdev-ops/kiln-shaper/total?style=for-the-badge&label=downloads&labelColor=1a120e&color=e5530a"></a>
+  <a href="https://github.com/Kiln-Team/kiln-shaper/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Kiln-Team/kiln-shaper?include_prereleases&sort=date&style=for-the-badge&label=release&labelColor=1a120e&color=ff6a1a"></a>
+  <a href="https://github.com/Kiln-Team/kiln-shaper/releases"><img alt="GitHub downloads" src="https://img.shields.io/github/downloads/frostdev-ops/kiln-shaper/total?style=for-the-badge&label=downloads&labelColor=1a120e&color=e5530a"></a>
   <a href="https://frostdev.io/kiln/download"><img alt="Needs Kiln 0.2.0-dev.33.7 or newer" src="https://img.shields.io/badge/needs%20Kiln-0.2.0--dev.33.7%2B-dccbba?style=for-the-badge&labelColor=1a120e"></a>
   <br>
   <a href="https://discord.gg/7pjr8SMTfU"><img alt="Discord" src="https://img.shields.io/discord/1568454645683195976?style=for-the-badge&logo=discord&logoColor=white&label=discord&labelColor=1a120e&color=5865F2"></a>
   <a href="https://ko-fi.com/frostdev_ops"><img alt="Support Kiln on Ko-fi" src="https://img.shields.io/badge/Ko--fi-support%20Kiln-f9c74f?style=for-the-badge&logo=kofi&logoColor=white&labelColor=1a120e"></a>
-  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/github/license/frostdev-ops/kiln-shaper?style=for-the-badge&labelColor=1a120e&color=8fd6b4"></a>
+  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/github/license/Kiln-Team/kiln-shaper?style=for-the-badge&labelColor=1a120e&color=8fd6b4"></a>
 </p>
 
 <p align="center">
   <a href="https://frostdev.io/kiln/download"><b>Get Kiln</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/frostdev-ops/kiln-shaper/releases">Download Kiln Shaper</a> &nbsp;·&nbsp;
+  <a href="https://github.com/Kiln-Team/kiln-shaper/releases">Download Kiln Shaper</a> &nbsp;·&nbsp;
   <a href="#get-started-in-5-steps">Get started</a> &nbsp;·&nbsp;
   <a href="#commands">Commands</a> &nbsp;·&nbsp;
   <a href="#for-server-owners">Server owners</a> &nbsp;·&nbsp;
@@ -104,7 +104,7 @@ to the ground, blocks or water goes away at the next restart: good for trying th
 ## Get started in 5 steps
 
 1. **Install.** Get the [Kiln launcher](https://frostdev.io/kiln/download), then drop the `kiln-shaper-<version>.kiln`
-   file from [Releases](https://github.com/frostdev-ops/kiln-shaper/releases) on it. On a server, install it on the
+   file from [Releases](https://github.com/Kiln-Team/kiln-shaper/releases) on it. On a server, install it on the
    server too.
 2. **Turn on Shaper mode.** Type `//wand` for a **Shaper Wand**, hold it, and press <kbd>T</kbd>. A **Shaper Brush** in
    your hand works too. With neither, <kbd>T</kbd> only shows a reminder and the game keeps the key.
@@ -889,7 +889,7 @@ where the running Kiln has them: locked windows (33.25) and rings on the ground 
 ## Community
 
 Get help, show what you built and follow new releases on the [Kiln Discord](https://discord.gg/7pjr8SMTfU). Bugs
-and ideas are welcome on [GitHub Issues](https://github.com/frostdev-ops/kiln-shaper/issues) too.
+and ideas are welcome on [GitHub Issues](https://github.com/Kiln-Team/kiln-shaper/issues) too.
 
 ## Support
 
