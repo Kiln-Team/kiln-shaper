@@ -24,7 +24,7 @@
   <a href="https://discord.gg/7pjr8SMTfU">Discord</a>
 </p>
 
-<p align="center"><sub>Kiln Shaper is a <a href="https://github.com/frostdev-ops/kiln">Kiln</a> mod for single player, co-op and dedicated servers. What changed: <a href="CHANGELOG.md">CHANGELOG</a>.</sub></p>
+<p align="center"><sub>Kiln Shaper is a <a href="https://github.com/Kiln-Team/kiln">Kiln</a> mod for single player, co-op and dedicated servers. What changed: <a href="CHANGELOG.md">CHANGELOG</a>.</sub></p>
 
 <p align="center"><img src="docs/readme/divider.svg" alt="" width="100%"></p>
 
@@ -492,7 +492,7 @@ Browse Crucible by tag or builder, or look up a code. What you take from there i
 Crucible has another version, or you changed yours, you choose which one to keep.
 
 **Data pack** exports a Blueprint for a
-[Kiln data pack](https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/modding/data-packs.md). The game's structures
+[Kiln data pack](https://github.com/Kiln-Team/kiln/blob/main/docs/kiln/modding/data-packs.md). The game's structures
 keep no prop size, so its props come out at their normal size.
 
 ## Commands
@@ -529,7 +529,7 @@ A mix gives weights: `stone:3,dirt:1`. **Masks** pick which cells change: `mask=
 Shaper everywhere. A player who joins without it is told what's missing, and the launcher offers the server's mods.
 
 **Who may use it.** The host and Kiln admins can use everything. Give other players the nodes in
-`kiln/config/permissions.json` ([Kiln's permissions](https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/permissions.md)):
+`kiln/config/permissions.json` ([Kiln's permissions](https://github.com/Kiln-Team/kiln/blob/main/docs/kiln/permissions.md)):
 
 | Node | Lets a player |
 |---|---|
