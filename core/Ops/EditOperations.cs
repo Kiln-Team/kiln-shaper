@@ -295,7 +295,8 @@ public static class EditOperations
     /// With <paramref name="emptyCells"/>, a cell the edit empties keeps its material at fill 0, as the game and Kiln leave
     /// it, and an empty cell the edit empties or whose cell below it changes gets <see cref="EmptyCellMaterial"/> of the
     /// result (right above ground: the ground's material; touching nothing: plain air), so <see cref="RepairGround"/>
-    /// finds nothing to change there afterwards. <paramref name="skins"/>: see <see cref="TerrainFragments"/>.</summary>
+    /// finds nothing to change there afterwards. <paramref name="skins"/>: see <see cref="TerrainFragments"/>;
+    /// <see cref="RepairGround"/> still takes the thin cells this keeps where a brick holds nothing else.</summary>
     internal static List<CellChange> ComputeTerrain(CellVolume volume, Selection selection, CellMask mask,
         Func<CellPos, Cell, Cell> transform, Func<CellPos, bool>? active = null, bool emptyCells = true, bool skins = false)
     {

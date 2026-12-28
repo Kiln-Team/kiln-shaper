@@ -9,7 +9,8 @@ namespace KilnShaper.Core.Ops;
 /// <param name="read">The proposed result.</param>
 /// <param name="skins">Thin cells with a face on visible ground stay in any brick. The game's own ground ends in one such cell
 /// in every second column, also where that cell is alone in its brick: an edit that leaves one sharp layer (Smooth) keeps
-/// them, or level ground would sink wherever a brick starts.</param>
+/// them, or level ground would sink wherever a brick starts. Each thin cell is looked at by itself: natural ground is one
+/// connected skin that always goes on beyond what was read, and would keep every loose cell on it.</param>
 internal sealed class TerrainFragments(CellBox bounds, Func<CellPos, Cell> read, bool skins = false)
 {
     internal const byte SubIsosurfaceFill = 127;
@@ -113,7 +114,7 @@ internal sealed class TerrainFragments(CellBox bounds, Func<CellPos, Cell> read,
         for (int i = 0; i < component.Count; i++)
         {
             if (i % LongWork.Cells == LongWork.Cells - 1) ComputeCancel.Step();
-            states[component[i]] = externalSupport || direct[i] ? State.Keep : State.Drop;
+            states[component[i]] = externalSupport && !skins || direct[i] ? State.Keep : State.Drop;
         }
         return states[position] == State.Drop;
     }

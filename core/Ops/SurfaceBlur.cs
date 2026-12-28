@@ -32,16 +32,22 @@ internal static class SurfaceBlur
         // Nine times the way the surface has to go, in fill steps. Level ground: exactly zero.
         int way = sum - 9 * own;
         int target = Target(sum);
-        bool sharp = Math.Clamp(own - Full, 0, Full) == old;
-        if (target == old || sharp && way == 0 || target < old && Sheet(f)) return old;
-
+        int now = Math.Clamp(own - Full, 0, Full); // what this cell holds once the surface is sharp
+        if (target == old || now == old && way == 0 || target < old && Sheet(f)) return old;
         if (strength == 1) return target;
-        double next = sharp ? own + way / 9.0 * strength - Full : old + (target - old) * strength;
-        int fillNow = (int)Math.Round(Math.Clamp(next, 0, Full), MidpointRounding.AwayFromZero);
-        // A weak brush always gets on, unless the surface already lies within a thin cell of where it belongs.
-        if (fillNow == old && Math.Abs(target - old) > Thin && (!sharp || next is > 0 and < Full))
-            fillNow += target > old ? 1 : -1;
-        return fillNow;
+
+        // Part of the way: the surface moves as a whole. A cell it doesn't reach yet waits: fading at the same time as the one
+        // above it, both would be thin, one on top of the other.
+        bool falls = target < old;
+        double moved = own + way / 9.0 * strength - Full;
+        if (falls ? moved >= Full : moved <= 0) return old;
+        int next = (int)Math.Round(Math.Abs(now - old) <= Thin ? Math.Clamp(moved, 0, Full) : old + (target - old) * strength,
+            MidpointRounding.AwayFromZero);
+        next = falls ? Math.Min(next, old) : Math.Max(next, old); // never away from its target, or it could go to and fro for ever
+        if (target is 0 or Full && Math.Abs(target - next) <= Thin) return target; // the last thin bit goes at once
+        // A weak brush always gets on, until the surface lies within a thin cell of where it belongs.
+        if (Math.Abs(target - old) <= Thin) return Math.Abs(next - old) > 1 ? next : old;
+        return next != old ? next : falls ? old - 1 : old + 1;
     }
 
     /// <summary>The fill after a whole step, from the sum of the 27 fills: sharp, without cells thinner than the game counts.</summary>
@@ -65,7 +71,8 @@ internal static class SurfaceBlur
         var below = cells[at - row];
         f[Middle] = old;
         f[Middle + Y] = above.IsAir ? 0 : above.Fill;
-        f[Middle - Y] = below.Class == MaterialClass.Block ? Full : below.IsAir ? 0 : below.Fill;
+        // Ground lies on a building piece as on ground, but an empty floor takes none from the ground beside it.
+        f[Middle - Y] = below.Class == MaterialClass.Block ? (old > 0 ? Full : 0) : below.IsAir ? 0 : below.Fill;
         bool same = f[Middle + Y] == old && f[Middle - Y] == old;
         for (int dz = -1; dz <= 1; dz++)
         for (int dx = -1; dx <= 1; dx++)
@@ -103,14 +110,16 @@ internal static class SurfaceBlur
         return y >= x && y >= z ? Y : x >= z ? X : Z;
     }
 
-    /// <summary>A layer one cell thick (visible ground on four sides in one plane, none on the two others) has no inside to
-    /// take ground from: it would be gone at once, so it stays.</summary>
-    private static bool Sheet(ReadOnlySpan<int> f)
-    {
-        if (f[Middle] < Surface) return false;
-        bool x = f[Middle - X] >= Surface && f[Middle + X] >= Surface, noX = f[Middle - X] < Surface && f[Middle + X] < Surface;
-        bool y = f[Middle - Y] >= Surface && f[Middle + Y] >= Surface, noY = f[Middle - Y] < Surface && f[Middle + Y] < Surface;
-        bool z = f[Middle - Z] >= Surface && f[Middle + Z] >= Surface, noZ = f[Middle - Z] < Surface && f[Middle + Z] < Surface;
-        return noY && x && z || noX && y && z || noZ && x && y;
-    }
+    /// <summary>A layer thinner than two cells (a cellar's roof, a wall between two caves) has no inside to take ground from:
+    /// it would soon have a hole, so it stays where it goes on to all four sides.</summary>
+    private static bool Sheet(ReadOnlySpan<int> f) =>
+        f[Middle] >= Surface && (Sheet(f, Y, X, Z) || Sheet(f, X, Y, Z) || Sheet(f, Z, X, Y));
+
+    private static bool Sheet(ReadOnlySpan<int> f, int through, int a, int b) =>
+        f[Middle - through] + f[Middle + through] < Full &&
+        GoesOn(f, Middle - a, through) && GoesOn(f, Middle + a, through) && GoesOn(f, Middle - b, through) && GoesOn(f, Middle + b, through);
+
+    // Beside the cell, or one step higher or lower: a layer may slope.
+    private static bool GoesOn(ReadOnlySpan<int> f, int beside, int through) =>
+        f[beside] >= Surface || f[beside - through] >= Surface || f[beside + through] >= Surface;
 }

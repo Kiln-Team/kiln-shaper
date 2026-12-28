@@ -58,6 +58,15 @@ public class GhostVoxelTests
         return false;
     }
 
+    /// <summary>In a brick without visible matter, touching it at a corner or an edge is not enough for a thin cell.</summary>
+    private static void AssertLiesOnGroundWhereItsBrickHoldsNothingElse(CellVolume vol, CellPos p)
+    {
+        static bool Visible(Cell c) => c.Class == MaterialClass.Block || c.Class == MaterialClass.Terrain && c.Fill >= 128;
+        var brick = new CellBox(p.X >> 3 << 3, p.Y >> 3 << 3, p.Z >> 3 << 3, 8, 8, 8);
+        if (Selection.Cuboid(brick).Cells().Any(q => Visible(vol.GetOrAir(q)))) return;
+        Assert.True(Faces.Neighbors.ToArray().Any(d => Visible(vol.GetOrAir(p, d))), $"a thin cell at {p} hangs in a brick without ground");
+    }
+
     [Fact]
     public void Scale_25_soft_smooth_does_not_inflate_air_or_create_ghost_only_bricks_on_stone_cliff()
     {
@@ -84,6 +93,7 @@ public class GhostVoxelTests
             {
                 if (initial[p].Fill == 0 && c.Fill == 1 && weights(p) < 0.01) weakFill1FromAir++;
                 if (!TouchesVisibleSurface(vol, p)) unattachedSubIso++;
+                AssertLiesOnGroundWhereItsBrickHoldsNothingElse(vol, p);
             }
         }
 
@@ -231,7 +241,11 @@ public class GhostVoxelTests
 
         // A brick may hold thin cells only, as in the game's own ground, but each of them lies on ground a player sees.
         foreach (var p in Selection.Cuboid(new(-3, -3, 1, 22, 22, 6)).Cells())
-            if (vol[p] is { Class: MaterialClass.Terrain, Fill: < 128 }) Assert.True(TouchesVisibleSurface(vol, p), $"a loose thin cell at {p}");
+            if (vol[p] is { Class: MaterialClass.Terrain, Fill: < 128 })
+            {
+                Assert.True(TouchesVisibleSurface(vol, p), $"a loose thin cell at {p}");
+                AssertLiesOnGroundWhereItsBrickHoldsNothingElse(vol, p);
+            }
         // Interior concave corner (17, 8, 4) inside visible brick (2, 1, 0) still fills smoothly.
         Assert.True(vol[new(17, 8, 4)].Fill > 0);
         // And so does the one that is alone at the start of its brick.

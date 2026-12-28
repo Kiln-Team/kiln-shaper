@@ -229,7 +229,12 @@ public sealed class KernelTests
         PreviewMatchesApply(await PreviewThenApply("raise", 1, "2"));
         PreviewMatchesApply(await PreviewThenApply("lower", 1, "cells=3"));
         PreviewMatchesApply(await PreviewThenApply("flatten", 1, "height=6"));
-        // The area was just levelled to y=1.
+        // The area was just levelled to y=1: away from its edges there is nothing to smooth.
+        await Select(2, -4, 2, 7, 3, 7);
+        var flat = await Run("smooth", RequestFlags.Preview, 1, "strength=1");
+        Assert.Equal(RefusalCode.BadArguments, flat.Code);
+        Assert.Contains("would change nothing", flat.Text);
+        await Select(0, -4, 0, 9, 3, 9);
         world.Cells[new(2, 2, 2)] = Voxel.Of(Dirt);
         PreviewMatchesApply(await PreviewThenApply("smooth", 1, "strength=1"));
         PreviewMatchesApply(await PreviewThenApply("tapestry", 1, $"{Stone}"));

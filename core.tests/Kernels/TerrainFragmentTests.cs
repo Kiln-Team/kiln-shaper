@@ -112,6 +112,25 @@ public class TerrainFragmentTests
     }
 
     [Fact]
+    public void InABrickWithoutVisibleGroundSmoothKeepsOnlyThinCellsThatLieOnGround()
+    {
+        // Level ground up to where a brick starts, a thin top on it, and one thin cell that only touches the end of a ledge.
+        var box = new CellBox(-1, -9, -1, 18, 26, 18);
+        var cells = new Cell[box.Count];
+        foreach (var p in Selection.Cuboid(box).Cells())
+            cells[box.Index(p)] = p.Y < 0 ? Cell.Of(12) : p.Y == 0 ? Cell.Of(12, 60) : Cell.Air;
+        var hanging = new CellPos(8, 8, 8);
+        cells[box.Index(new(7, 7, 7))] = Cell.Of(12);
+        cells[box.Index(hanging)] = Cell.Of(12, 60);
+        var v = new CellVolume(box, cells);
+        // What Smooth leaves as it is, looked at alone.
+        var kept = EditOperations.ComputeTerrain(v, Selection.Cuboid(new(0, -8, 0, 16, 24, 16)), CellMask.All, (_, c) => c, skins: true);
+        Assert.Equal(hanging, Assert.Single(kept, c => c.Before.Fill > 0).Position);
+        var strict = EditOperations.ComputeTerrain(v, Selection.Cuboid(new(0, -8, 0, 16, 24, 16)), CellMask.All, (_, c) => c);
+        Assert.True(strict.Count(c => c.Before.Fill > 0) > 1);
+    }
+
+    [Fact]
     public void RepairKeepsConnectedThinChainsCornerConnectionsAndBuildingsExactly()
     {
         var debris = new CellPos(-2, 2, -2);

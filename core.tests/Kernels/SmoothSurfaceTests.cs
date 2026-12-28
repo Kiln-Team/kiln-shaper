@@ -263,6 +263,110 @@ public sealed class SmoothSurfaceTests(ITestOutputHelper output)
         foreach (var p in Selection.Cuboid(new(0, 4, 0, 4, 6, 4)).Cells()) Assert.Equal(cut[p], after[p]);
     }
 
+    [Theory]
+    [InlineData("area")]
+    [InlineData("firm")]
+    [InlineData("soft")]
+    public void ABuildingsFloorTakesNoSoilFromTheGroundBesideIt(string tool)
+    {
+        foreach (double above in new[] { .2, .45, 1.3, 2 })
+        {
+            // A patio from x = 4 on, its top at 5, and the ground beside it a little or a lot higher.
+            var cells = Surface((x, _) => x < 4 ? 5 + above : 4).Cells.ToArray();
+            for (int z = Box.Z; z < Box.End.Z; z++)
+            for (int x = 4; x < Box.End.X; x++)
+            {
+                cells[Box.Index(new(x, 4, z))] = Cell.Of(143, 0);
+                cells[Box.Index(new(x, 5, z))] = Cell.Air;
+            }
+            var v = Passes(new CellVolume(Box, cells), 5, tool, 1, 40);
+            foreach (var p in Selection.Cuboid(new(4, 5, Box.Z, 12, 8, 24)).Cells()) Assert.Equal(0, v[p].Fill);
+            Assert.InRange(Height(v, 3, 4), 4.99, 5.01 + above * .6); // the ground's edge got round, not lower than the floor
+        }
+    }
+
+    [Fact]
+    public void SoilOnABuildingStaysLevel()
+    {
+        var cells = Surface((_, _) => 6.4).Cells.ToArray();
+        foreach (var p in Selection.Cuboid(new(Box.X, Box.Y, Box.Z, 24, 14, 24)).Cells()) cells[Box.Index(p)] = Cell.Of(143, 0);
+        Assert.Empty(Pass(new CellVolume(Box, cells), 6, "area", 1));
+    }
+
+    [Theory]
+    [InlineData("area")]
+    [InlineData("firm")]
+    [InlineData("soft")]
+    public void ACellarsRoofGetsNoHole(string tool)
+    {
+        foreach (double slope in new[] { 0, .15 })
+        foreach (double thick in new[] { 1.2, 1.55, 1.8, 2 })
+        foreach (double top in new[] { 6, 6.6 })
+        {
+            // A room seven cells wide right under the ground.
+            double Top(int x) => top + slope * (x - 4);
+            var cells = Surface((x, _) => Top(x)).Cells.ToArray();
+            foreach (var p in Selection.Cuboid(new(1, 0, 1, 7, 8, 7)).Cells())
+            {
+                double left = Math.Clamp(Top(p.X) - p.Y, 0, 1) - Math.Clamp(Top(p.X) - thick - p.Y, 0, 1);
+                int fill = (int)Math.Round(left * 255);
+                if (p.Y < Top(p.X) - thick) cells[Box.Index(p)] = fill == 0 ? Cell.Air : Cell.Of(1, (byte)fill);
+            }
+            var v = new CellVolume(Box, cells);
+            for (int i = 1; i <= 12; i++)
+            {
+                v = v.Apply(Pass(v, 6, tool, 1));
+                foreach (var (x, z) in Middle())
+                    Assert.True(Enumerable.Range(3, 6).Any(y => v[new(x, y, z)].Fill >= 128), $"pass {i}: a hole at {x},{z} in a roof {thick} thick at {top}, slope {slope}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("soft", 1)]
+    [InlineData("soft", .3)]
+    [InlineData("firm", .2)]
+    public void AWeakBrushLeavesNoThinCellsOnTopOfEachOther(string tool, double strength)
+    {
+        // Rough ground as the game's own often is: two or three partly filled cells on top of each other.
+        var random = new Random(28);
+        var rough = Enumerable.Range(0, 24 * 24).Select(_ => 5 * random.NextDouble()).ToArray();
+        var cells = new Cell[Box.Count];
+        foreach (var p in Selection.Cuboid(Box).Cells())
+        {
+            double top = 3 + (p.X + 8) * .3 + rough[(p.Z + 8) * 24 + p.X + 8];
+            int fill = (int)Math.Round(255 * Math.Clamp((top - p.Y) / 1.6, 0, 1));
+            if (fill > 0) cells[Box.Index(p)] = Cell.Of(1, (byte)fill);
+        }
+        var v = new CellVolume(Box, cells);
+        for (int i = 1; i <= 40; i++)
+        {
+            var changes = Pass(v, 7, tool, strength);
+            v = v.Apply(changes);
+            foreach (var c in changes.Where(c => c.After is { Class: MaterialClass.Terrain, Fill: < 128 }))
+                Assert.True(Selection.Cuboid(new(c.Position.X - 1, c.Position.Y - 1, c.Position.Z - 1, 3, 3, 3)).Cells().Any(q => v[q].Fill >= 128),
+                    $"pass {i}: a loose thin cell at {c.Position} (fill {c.After.Fill})");
+        }
+    }
+
+    [Theory]
+    [InlineData("firm", .9)]
+    [InlineData("soft", 1)]
+    [InlineData("soft", .3)]
+    public void HoldingABrushOnASpotComesToRest(string tool, double strength)
+    {
+        var random = new Random(6);
+        var rough = Enumerable.Range(0, 24 * 24).Select(_ => 6 * random.NextDouble()).ToArray();
+        var v = Surface((x, z) => 2 + (x + 8) * .3 + rough[(z + 8) * 24 + x + 8]);
+        for (int i = 0; i < 1000; i++)
+        {
+            var changes = Pass(v, 6, tool, strength);
+            if (changes.Count == 0) { output.WriteLine($"{tool} {strength}: at rest after {i}"); return; }
+            v = v.Apply(changes);
+        }
+        Assert.Fail("still changing cells after 1000 passes");
+    }
+
     [Fact]
     public void AThinPlaneAndItsUndersideAreStable()
     {
