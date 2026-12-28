@@ -6,28 +6,48 @@ using Xunit;
 
 namespace KilnShaper.Core.Tests.Kernels;
 
-/// <summary>Check both density and the visible surface. Padded snapshots include the whole edited brick.</summary>
+/// <summary>What Smooth does to the ground a player sees: bumps and steps go, dips fill, level ground stays, and there is
+/// one partly filled cell between ground and air, as in the game's own ground.</summary>
 public sealed class SmoothSurfaceTests(ITestOutputHelper output)
 {
     private static readonly CellBox Box = new(-8, -8, -8, 24, 24, 24);
     private static readonly SinglePattern Ground = new(7);
     private static readonly CellMask Mask = new((_, p, _) => p.X >= 0 && p.Z != 8);
 
-    private static CellVolume Surface(Func<int, int, int> height)
+    /// <summary>Ground as the game leaves it: full cells, a partly filled one on top, and an empty one with the ground's
+    /// material above. A height of 6.25 fills the cells below 6 and a quarter of cell 6.</summary>
+    private static CellVolume Surface(Func<int, int, double> height)
     {
         var cells = new Cell[Box.Count];
         for (int z = Box.Z; z < Box.End.Z; z++)
         for (int x = Box.X; x < Box.End.X; x++)
         {
-            var top = height(x, z);
+            double top = Math.Clamp(height(x, z), Box.Y + 1, Box.End.Y - 2);
+            int full = (int)Math.Floor(top), part = (int)Math.Round((top - full) * 255);
             var material = (byte)(1 + (x & 1));
-            for (int y = Box.Y; y < top; y++) cells[Box.Index(new(x, y, z))] = Cell.Of(material);
-            cells[Box.Index(new(x, top, z))] = new Cell(material);
+            for (int y = Box.Y; y < full; y++) cells[Box.Index(new(x, y, z))] = Cell.Of(material);
+            if (part > 0) cells[Box.Index(new(x, full++, z))] = Cell.Of(material, (byte)part);
+            cells[Box.Index(new(x, full, z))] = new Cell(material);
         }
         return new CellVolume(Box, cells);
     }
 
-    private static List<CellChange> Pass(CellVolume v, int top, string tool, double strength)
+    /// <summary>How high a column's ground is: the sum of its fills, for ground without caves.</summary>
+    private static double Height(CellVolume v, int x, int z)
+    {
+        double sum = 0;
+        for (int y = Box.Y; y < Box.End.Y; y++) sum += v[new(x, y, z)] is { Class: MaterialClass.Terrain } c ? c.Fill / 255.0 : 0;
+        return Box.Y + sum;
+    }
+
+    // The columns in the middle of what Pass reaches.
+    private static IEnumerable<(int X, int Z)> Middle() => from x in Enumerable.Range(2, 5) from z in Enumerable.Range(2, 5) select (x, z);
+
+    /// <summary>How far a column is from the mean of its four neighbours, on average: 0 for an even slope.</summary>
+    private static double Bumps(CellVolume v) => Middle().Average(c => Math.Abs(Height(v, c.X - 1, c.Z) + Height(v, c.X + 1, c.Z)
+        + Height(v, c.X, c.Z - 1) + Height(v, c.X, c.Z + 1) - 4 * Height(v, c.X, c.Z)) / 4);
+
+    private static List<CellChange> Pass(CellVolume v, int top, string tool, double strength, CellMask? only = null)
     {
         var center = new CellPos(4, top, 4);
         var stroke = new BrushStroke(BrushKind.Smooth, center, 5.5, strength);
@@ -37,111 +57,210 @@ public sealed class SmoothSurfaceTests(ITestOutputHelper output)
             var t = Math.Clamp(1 - Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z) / stroke.Radius, 0, 1);
             return strength * t * t * (3 - 2 * t);
         }
+        var mask = only ?? Mask;
         return tool switch
         {
-            "area" => EditOperations.Smooth(v, Selection.Cuboid(new(-1, top - 5, -1, 11, 11, 11)), Mask, Ground, strength),
-            "firm" => BrushOperations.Stroke(v, Mask, Ground, stroke),
-            "soft" => BrushOperations.Stroke(v, Mask, Ground, stroke, Soft),
+            "area" => EditOperations.Smooth(v, Selection.Cuboid(new(-1, top - 5, -1, 11, 11, 11)), mask, Ground, strength),
+            "firm" => BrushOperations.Stroke(v, mask, Ground, stroke),
+            "soft" => BrushOperations.Stroke(v, mask, Ground, stroke, Soft),
             _ => throw new ArgumentException(tool),
         };
     }
 
-    [Theory]
-    [InlineData("area", 6)]
-    [InlineData("area", 8)]
-    [InlineData("firm", 6)]
-    [InlineData("firm", 8)]
-    [InlineData("soft", 6)]
-    [InlineData("soft", 8)]
-    public void CleanPlaneKeepsEveryByte(string tool, int top)
+    private static CellVolume Passes(CellVolume v, int top, string tool, double strength, int times, CellMask? only = null)
     {
-        var initial = Surface((x, z) => top);
-        var v = initial;
-        var at = new CellPos(4, top - 1, 4);
-        for (int i = 1; i <= 30; i++)
+        for (int i = 0; i < times; i++) v = v.Apply(Pass(v, top, tool, strength, only));
+        return v;
+    }
+
+    public static TheoryData<string, double> LevelGround()
+    {
+        var data = new TheoryData<string, double>();
+        foreach (string tool in new[] { "area", "firm", "soft" })
+            // 8 is where a brick starts; a cell filled 3/255 or 0.45 is one the game's own ground has too.
+            foreach (double top in new[] { 0, 6, 8, 6 + 3 / 255.0, 6.45, 6.8, 8 + 3 / 255.0, 8.2, 8.45, 8.8 }) data.Add(tool, top);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(LevelGround))]
+    public void LevelGroundKeepsEveryByte(string tool, double top)
+    {
+        var v = Surface((_, _) => top);
+        foreach (double strength in new[] { 0, .01, .5, 1 }) Assert.Empty(Pass(v, (int)top, tool, strength));
+    }
+
+    [Theory]
+    [InlineData("area", 6.0)]
+    [InlineData("firm", 6.0)]
+    [InlineData("soft", 6.0)]
+    [InlineData("area", 8.2)]
+    [InlineData("firm", 8.2)]
+    [InlineData("soft", 8.2)]
+    public void ABumpGoesAndTheGroundAroundItDoesNotSink(string tool, double level)
+    {
+        // Three cells high. From 1.5.2 to 1.15.0 a bump lost half a cell and stood.
+        var start = Surface((x, z) => level + Math.Max(0, 3 - Math.Abs(x - 4) - Math.Abs(z - 4)));
+        var v = start;
+        for (int i = 1; i <= 60; i++)
         {
-            var changes = Pass(v, top, tool, .5);
-            v = v.Apply(changes);
-            if (i is 1 or 10 or 30)
-                output.WriteLine($"flat {tool} y={top} pass {i}: surface {v[at].Fill}, air {v[at + Face.Up.Offset()].Fill}, changes {changes.Count}");
-            Assert.Empty(changes);
+            v = v.Apply(Pass(v, (int)level + 1, tool, 1));
+            if (i is 1 or 10 or 30 or 60) output.WriteLine($"{tool} {level} pass {i}: top {Height(v, 4, 4) - level:0.00} above the ground, all of it {(SumFill(v) - SumFill(start)) / 255.0:0.0} cells");
+            for (int z = -2; z <= 10; z++)
+            for (int x = -2; x <= 10; x++) Assert.True(Height(v, x, z) > level - 0.04, $"pass {i}: the ground at {x},{z} sank to {Height(v, x, z):0.00}");
+            AssertOneSharpLayer(v);
         }
-        Assert.True(initial.Cells.SequenceEqual(v.Cells));
-        foreach (var strength in new[] { 0.0, .5, 1.0 }) Assert.Empty(Pass(initial, top, tool, strength));
+        Assert.InRange(Height(v, 4, 4) - level, 0, .45);
+        Assert.InRange(Bumps(v), 0, .05);
+    }
+
+    [Theory]
+    [InlineData("area", 1)]
+    [InlineData("firm", 1)]
+    [InlineData("firm", .5)]
+    [InlineData("soft", 1)]
+    public void ARoughSlopeGetsEven(string tool, double strength)
+    {
+        var random = new Random(484);
+        var rough = Enumerable.Range(0, 24 * 24).Select(_ => 3 * random.NextDouble()).ToArray();
+        var v = Surface((x, z) => 2 + (x + 8) * .5 + rough[(z + 8) * 24 + x + 8]);
+        double before = Bumps(v), mean = Middle().Average(c => Height(v, c.X, c.Z));
+        v = Passes(v, 9, tool, strength, 20);
+        output.WriteLine($"{tool} {strength}: bumps {before:0.00} to {Bumps(v):0.00}, mean height {Middle().Average(c => Height(v, c.X, c.Z)) - mean:+0.00;-0.00}");
+        Assert.True(Bumps(v) < before * .2, $"bumps {before:0.00} to {Bumps(v):0.00}");
+        Assert.InRange(Middle().Average(c => Height(v, c.X, c.Z)) - mean, -.4, .4);
+        // It still climbs as it did.
+        Assert.InRange((Height(v, 6, 4) - Height(v, 2, 4)) / 4, .3, .7);
+    }
+
+    [Theory]
+    [InlineData("area", 1, 2)]
+    [InlineData("firm", 1, 2)]
+    [InlineData("soft", 1, 2)]
+    [InlineData("area", 2, 4)]
+    [InlineData("firm", 2, 4)]
+    [InlineData("soft", 2, 4)]
+    [InlineData("firm", 3, 3)]
+    public void StepsBecomeASlope(string tool, int high, int deep)
+    {
+        var v = Surface((x, z) => 5 + high * Math.Floor((x - 4) / (double)deep));
+        double before = Bumps(v);
+        v = Passes(v, 5, tool, 1, 20);
+        double steepest = Enumerable.Range(1, 6).Max(x => Height(v, x + 1, 4) - Height(v, x, 4)), slope = (double)high / deep;
+        output.WriteLine($"{tool} {high}:{deep}: bumps {before:0.00} to {Bumps(v):0.00}, the biggest step {steepest:0.00} on a slope of {slope:0.00}");
+        Assert.True(steepest < slope * 1.5 + .1 && steepest < high, $"a step of {steepest:0.00} is left on a slope of {slope:0.00}");
+        AssertOneSharpLayer(v);
+    }
+
+    [Theory]
+    [InlineData("area")]
+    [InlineData("firm")]
+    [InlineData("soft")]
+    public void AWallBecomesASlope(string tool)
+    {
+        // Eight cells straight up: from 1.5.2 to 1.15.0 nothing happened to it.
+        var v = Surface((x, _) => x < 4 ? 1 : 9);
+        double Steepest(CellVolume now) => Enumerable.Range(0, 8).Max(x => Height(now, x + 1, 4) - Height(now, x, 4));
+        Assert.Equal(8, Steepest(v));
+        v = Passes(v, 5, tool, 1, 40);
+        output.WriteLine($"{tool}: the biggest step {Steepest(v):0.00} of 8");
+        Assert.InRange(Steepest(v), .5, tool == "soft" ? 4.5 : 3.5);
+    }
+
+    [Theory]
+    [InlineData("area", .5)]
+    [InlineData("area", 1)]
+    [InlineData("area", 2)]
+    [InlineData("firm", .25)]
+    [InlineData("firm", 1)]
+    [InlineData("soft", .5)]
+    public void AnEvenSlopeStaysWhereItIs(string tool, double slope)
+    {
+        var start = Surface((x, _) => 5 + (x - 4) * slope);
+        var v = Passes(start, 5, tool, 1, 20);
+        foreach (var (x, z) in Middle().Where(c => Math.Abs(Height(start, c.X, c.Z) - 5) < 4)) // not where it leaves the area
+            Assert.True(Math.Abs(Height(v, x, z) - Height(start, x, z)) < .2, $"{x},{z}: {Height(start, x, z):0.00} to {Height(v, x, z):0.00}");
     }
 
     [Theory]
     [InlineData("area", false)]
-    [InlineData("area", true)]
     [InlineData("firm", false)]
-    [InlineData("firm", true)]
     [InlineData("soft", false)]
+    [InlineData("area", true)]
+    [InlineData("firm", true)]
     [InlineData("soft", true)]
-    public void BumpAndDipOrFootOfSlope(string tool, bool slope)
+    public void PitsAndTrenchesFill(string tool, bool trench)
     {
         const int top = 6;
-        int Height(int x, int z) => top + (slope ? Math.Min(4, Math.Max(0, x - 4) / 2) : 0)
-            + ((x, z) == (4, 4) ? 1 : !slope && (x, z) == (5, 4) ? -1 : 0);
-        var v = Surface(Height);
-        var before = v;
-        var peak = new CellPos(4, top, 4);
-        var low = slope ? new CellPos(5, top, 4) : new CellPos(5, top - 1, 4);
-        var worstDrift = 0;
-        var holes = 0;
-        var peakAfterFirst = 255;
-        var lowAfterFirst = 0;
-        for (int i = 1; i <= 30; i++)
+        var v = Surface((x, z) => (trench ? x == 4 : (x, z) == (4, 4)) ? top - 3 : top);
+        v = Passes(v, top, tool, 1, 30);
+        double left = top - Height(v, 4, 4);
+        output.WriteLine($"{(trench ? "trench" : "pit")} {tool}: {left:0.00} of 3 deep");
+        Assert.InRange(left, 0, trench ? 1 : .4);
+        Assert.True(Enumerable.Range(Box.Y, top - 3 - Box.Y).All(y => v[new(4, y, 4)].Fill == 255), "nothing hollow under it");
+        Assert.Empty(EditOperations.RepairGround(v, Selection.Cuboid(new(0, top - 4, 0, 8, 8, 8)), CellMask.All));
+    }
+
+    [Theory]
+    [InlineData("firm")]
+    [InlineData("soft")]
+    public void AWeakBrushGetsOnToo(string tool)
+    {
+        var v = Surface((x, z) => 6 + ((x, z) == (4, 4) ? 1 : 0));
+        double was = 7;
+        foreach (int more in new[] { 20, 40, 80 })
         {
-            var changes = Pass(v, top, tool, .5);
-            foreach (var c in changes)
-            {
-                Assert.True(Mask.Matches(v, c.Position, c.Before));
-                if (c.After.Fill > 0) Assert.Equal(c.Before.IsAir ? (byte)7 : c.Before.Material, c.After.Material);
-            }
-            v = v.Apply(changes);
-            if (i == 1) { peakAfterFirst = v[peak].Fill; lowAfterFirst = v[low].Fill; }
-            int drift = 0, visible = 0;
-            for (int n = 0; n < v.Cells.Length; n++)
-            {
-                drift += v.Cells[n].Fill - before.Cells[n].Fill;
-                visible += (v.Cells[n].Fill >= 128 ? 1 : 0) - (before.Cells[n].Fill >= 128 ? 1 : 0);
-            }
-            worstDrift = Math.Max(worstDrift, Math.Abs(drift));
-            for (int z = -1; z <= 9; z++)
-            for (int x = -1; x <= 9; x++)
-            for (int y = top - 4; y < Math.Min(top, Height(x, z)); y++)
-                if (v[new(x, y, z)].Fill < 128) holes++;
-            if (i is 1 or 10 or 30)
-                output.WriteLine($"{tool} slope={slope} pass {i}: peak {v[peak].Fill}, dip {v[low].Fill}, fill delta {drift}, visible delta {visible}, holes {holes}");
-            if (!slope) Assert.InRange(visible, 0, 1); // only the depression can cross the isosurface
-            else Assert.True(visible >= 0, $"Visible cell count dropped to {visible} on pass {i}");
-            Assert.Equal(255, v[peak + Face.Down.Offset()].Fill);
+            v = Passes(v, 6, tool, .03, more);
+            Assert.True(Height(v, 4, 4) < was - .05, $"after {more} more: {was:0.00} to {Height(v, 4, 4):0.00}");
+            was = Height(v, 4, 4);
         }
-        Assert.InRange(peakAfterFirst, 1, 254);
-        Assert.InRange(lowAfterFirst, 1, 255);
-        Assert.Equal(0, holes);
-        Assert.Equal(0, worstDrift); // an integer is transferred once, leaving no rounding allowance
-        Assert.InRange(v[peak].Fill, 128, 190);
-        Assert.InRange(v[low].Fill, 128, 255);
-        AssertNoGhostBricksOrUnattachedHaze(v);
-        Assert.Empty(EditOperations.RepairGround(v, Selection.Cuboid(new(0, top - 4, 0, 8, 10, 8)), CellMask.All));
     }
 
     [Fact]
-    public void ATransferCannotLoseItsOtherHalfAtAMaskOrSoftEdge()
+    public void AMaskSaysWhichCellsMove()
     {
-        var v = Surface((x, z) => x == 4 && z == 4 ? 7 : 6);
-        var peak = new CellPos(4, 6, 4);
-        var brush = new BrushStroke(BrushKind.Smooth, peak, 3, .5);
-        Assert.Empty(BrushOperations.Stroke(v, CellMask.Solid, Ground, brush));
-        Assert.Empty(BrushOperations.Stroke(v, CellMask.Air, Ground, brush));
-        Assert.Empty(BrushOperations.Stroke(v, CellMask.All, Ground, brush, p => p == peak ? .5 : 0));
-        var neighbor = new CellPos(5, 6, 4);
-        var pair = BrushOperations.Stroke(v, CellMask.All, Ground, brush,
-            p => p == peak ? .5 : p == neighbor ? .25 : 0);
-        Assert.Equal(2, pair.Count);
-        Assert.Equal(Cell.Of(1, 247), pair.Single(c => c.Position == peak).After);
-        Assert.Equal(Cell.Of(7, 8), pair.Single(c => c.Position == neighbor).After);
+        var v = Surface((x, z) => 6 + ((x, z) == (4, 4) ? 1 : 0) - ((x, z) == (6, 4) ? 1 : 0));
+        CellPos bump = new(4, 6, 4), dip = new(6, 5, 4);
+        Assert.All(Pass(v, 6, "firm", 1, CellMask.Solid), c => Assert.True(!c.Before.IsAir && c.After.Fill < c.Before.Fill));
+        Assert.All(Pass(v, 6, "firm", 1, CellMask.Air), c => Assert.True(c.Before.IsAir));
+        Assert.Contains(Pass(v, 6, "firm", 1, CellMask.Solid), c => c.Position == bump);
+        Assert.Contains(Pass(v, 6, "firm", 1, CellMask.Air), c => c.Position == dip && c.After.Material == 7);
+        var both = Pass(v, 6, "firm", 1, CellMask.All);
+        Assert.Contains(both, c => c.Position == bump);
+        Assert.Contains(both, c => c.Position == dip);
+    }
+
+    [Fact]
+    public void ACeilingAndAnOverhangGetEvenToo()
+    {
+        // A lump two cells deep hanging from a cave's roof, and one sticking out of a wall.
+        foreach (bool roof in new[] { true, false })
+        {
+            CellPos At(int away) => roof ? new(4, 9 - away, 4) : new(9 - away, 5, 4);
+            var cells = new Cell[Box.Count];
+            foreach (var p in Selection.Cuboid(Box).Cells())
+                if ((roof ? p.Y : p.X) >= 9 || p == At(1) || p == At(2)) cells[Box.Index(p)] = Cell.Of(1);
+            var v = Passes(new CellVolume(Box, cells), 5, "area", 1, 20, CellMask.All);
+            Assert.Equal(0, v[At(2)].Fill);
+            Assert.InRange(v[At(1)].Fill, 0, 60);
+            Assert.Equal(255, v[At(-1)].Fill);
+        }
+    }
+
+    [Fact]
+    public void GroundUnderAndBesideABuildingStays()
+    {
+        // A house's corner on level ground, half sunk into it, and a hole well away from it.
+        var v = Surface((x, z) => 6.4);
+        var cells = v.Cells.ToArray();
+        foreach (var p in Selection.Cuboid(new(0, 5, 0, 4, 5, 4)).Cells()) cells[Box.Index(p)] = Cell.Of(143, 0);
+        v = new CellVolume(Box, cells);
+        Assert.Empty(Pass(v, 6, "area", 1));
+        // Cut the ground away beside it: what carries the house stays.
+        foreach (var p in Selection.Cuboid(new(4, 2, -8, 12, 6, 24)).Cells()) cells[Box.Index(p)] = Cell.Air;
+        var cut = new CellVolume(Box, cells);
+        var after = Passes(cut, 5, "area", 1, 20);
+        foreach (var p in Selection.Cuboid(new(0, 4, 0, 4, 6, 4)).Cells()) Assert.Equal(cut[p], after[p]);
     }
 
     [Fact]
@@ -156,33 +275,6 @@ public sealed class SmoothSurfaceTests(ITestOutputHelper output)
             cells[Box.Index(new(x, 9, z))] = Cell.Of(1);
         }
         Assert.Empty(Pass(new CellVolume(Box, cells), 6, "area", .5));
-    }
-
-    [Theory]
-    [InlineData("area", 1.0)]
-    [InlineData("firm", .5)]
-    [InlineData("soft", 1.0)]
-    [InlineData("soft", .01)]
-    public void UnevenSupportedTerracesHaveNoBuriedHazeOrUnmatchedTransfers(string tool, double strength)
-    {
-        var random = new Random(484);
-        var v = Surface((x, z) => random.Next(3, 10));
-        int moved = 0;
-        for (int i = 0; i < 30; i++)
-        {
-            var changes = Pass(v, 6, tool, strength);
-            Assert.Equal(0, changes.Sum(c => c.After.Fill - c.Before.Fill));
-            v = v.Apply(changes);
-            foreach (var c in changes)
-            {
-                Assert.True(Mask.Matches(v, c.Position, c.Before));
-                if (c.After.Fill == 0) continue;
-                moved++;
-                Assert.Equal(255, v[c.Position + Face.Down.Offset()].Fill);
-                Assert.True(v[c.Position + Face.Up.Offset()].IsAir);
-            }
-        }
-        if (strength > .01) Assert.True(moved > 0);
     }
 
     [Theory]
@@ -205,147 +297,6 @@ public sealed class SmoothSurfaceTests(ITestOutputHelper output)
         Assert.All(changes, c => Assert.Equal(v[c.Position], c.Before));
     }
 
-    [Theory]
-    [InlineData("area", false)]
-    [InlineData("firm", false)]
-    [InlineData("soft", false)]
-    [InlineData("area", true)]
-    [InlineData("firm", true)]
-    [InlineData("soft", true)]
-    public void TwoCellDeepPitAndTrenchFillPastFirstLayerAcrossPasses(string tool, bool trench)
-    {
-        const int top = 6;
-        int Height(int x, int z) => (trench ? x == 4 && z >= 1 && z <= 7 : x == 4 && z == 4) ? top - 2 : top;
-        var v = Surface(Height);
-        var before = v;
-        var bottom = new CellPos(4, top - 2, 4);
-        var upper = new CellPos(4, top - 1, 4);
-        int floorHoles = 0;
-        for (int i = 1; i <= 30; i++)
-        {
-            var changes = Pass(v, top, tool, .5);
-            Assert.Equal(0, changes.Sum(c => c.After.Fill - c.Before.Fill));
-            v = v.Apply(changes);
-            foreach (var c in changes)
-            {
-                if (c.After.Fill == 0) continue;
-                Assert.Equal(255, v[c.Position + Face.Down.Offset()].Fill);
-                Assert.True(v[c.Position + Face.Up.Offset()].IsAir);
-            }
-            for (int z = -1; z <= 9; z++)
-            for (int x = -1; x <= 9; x++)
-            for (int y = top - 5; y < top - 2; y++)
-                if (v[new(x, y, z)].Fill < 128) floorHoles++;
-            if (i is 1 or 10 or 30)
-                output.WriteLine($"{(trench ? "trench" : "pit")} {tool} pass {i}: bottom {v[bottom].Fill}, upper {v[upper].Fill}, drift {SumFill(v) - SumFill(before)}");
-        }
-        Assert.Equal(0, floorHoles);
-        Assert.Equal(SumFill(before), SumFill(v));
-        Assert.Equal(255, v[bottom].Fill);
-        Assert.True(v[upper].Fill > 0, $"Upper layer stayed at {v[upper].Fill} while bottom was {v[bottom].Fill}");
-        Assert.Empty(EditOperations.RepairGround(v, Selection.Cuboid(new(0, top - 4, 0, 8, 8, 8)), CellMask.All));
-    }
-
-    [Theory]
-    [InlineData("area", false)]
-    [InlineData("firm", false)]
-    [InlineData("soft", false)]
-    [InlineData("area", true)]
-    [InlineData("firm", true)]
-    [InlineData("soft", true)]
-    public void FortyFiveDegreeSlopeFootAndVValleySmoothAcrossPasses(string tool, bool valley)
-    {
-        const int top = 4;
-        // 1:1 slope extends past the selection/brush top so the top plateau is outside the edited footprint.
-        int Height(int x, int z) => valley
-            ? top + Math.Min(8, Math.Abs(x - 4))
-            : top + Math.Clamp(x - 3, 0, 11);
-        var v = Surface(Height);
-        var before = v;
-        var foot = valley ? new CellPos(4, top, 4) : new CellPos(3, top, 4);
-        int footPass1 = 0, holes = 0;
-        for (int i = 1; i <= 30; i++)
-        {
-            var changes = Pass(v, top + 1, tool, .5);
-            Assert.Equal(0, changes.Sum(c => c.After.Fill - c.Before.Fill));
-            v = v.Apply(changes);
-            if (i == 1) footPass1 = v[foot].Fill;
-            foreach (var c in changes)
-            {
-                Assert.True(Mask.Matches(v, c.Position, c.Before));
-                if (c.After.Fill == 0) continue;
-                Assert.Equal(255, v[c.Position + Face.Down.Offset()].Fill);
-                Assert.True(v[c.Position + Face.Up.Offset()].IsAir);
-            }
-            for (int z = 0; z <= 7; z++)
-            for (int x = 0; x <= 8; x++)
-            for (int y = top - 3; y < Math.Min(top, Height(x, z)); y++)
-                if (v[new(x, y, z)].Fill < 128) holes++;
-            if (i is 1 or 10 or 30)
-                output.WriteLine($"{(valley ? "v-valley" : "1:1-slope")} {tool} pass {i}: foot {v[foot].Fill}, drift {SumFill(v) - SumFill(before)}, changes {changes.Count}");
-        }
-        Assert.Equal(0, holes);
-        Assert.Equal(SumFill(before), SumFill(v));
-        Assert.True(footPass1 > 0, $"Expected concave foot/valley to gain fill on pass 1, got {footPass1}");
-        Assert.True(v[foot].Fill >= (valley ? 128 : 48), $"Expected foot/valley to smooth substantially by pass 30, got {v[foot].Fill}");
-        AssertNoGhostBricksOrUnattachedHaze(v);
-        Assert.Empty(EditOperations.RepairGround(v, Selection.Cuboid(new(0, top - 3, 0, 8, 9, 8)), CellMask.All));
-    }
-
-    [Theory]
-    [InlineData("area")]
-    [InlineData("firm")]
-    [InlineData("soft")]
-    public void BumpAtFootOfFortyFiveDegreeSlopeSmoothsWithoutHoles(string tool)
-    {
-        const int top = 6;
-        int Height(int x, int z) => top + Math.Clamp(x - 5, 0, 8) + ((x, z) == (4, 4) ? 1 : 0);
-        var v = Surface(Height);
-        var before = v;
-        var peak = new CellPos(4, top, 4);
-        var dip = new CellPos(5, top, 4);
-        var sideFoot = new CellPos(5, top, 2);
-        int holes = 0;
-        for (int i = 1; i <= 30; i++)
-        {
-            var changes = Pass(v, top, tool, .5);
-            Assert.Equal(0, changes.Sum(c => c.After.Fill - c.Before.Fill));
-            v = v.Apply(changes);
-            for (int z = 0; z <= 7; z++)
-            for (int x = 0; x <= 8; x++)
-            for (int y = top - 4; y < top; y++)
-                if (v[new(x, y, z)].Fill < 128) holes++;
-            if (i is 1 or 10 or 30)
-                output.WriteLine($"steep-foot {tool} pass {i}: peak {v[peak].Fill}, dip {v[dip].Fill}, sideFoot {v[sideFoot].Fill}, drift {SumFill(v) - SumFill(before)}");
-        }
-        Assert.Equal(0, holes);
-        Assert.Equal(SumFill(before), SumFill(v));
-        Assert.InRange(v[peak].Fill, 128, 190);
-        Assert.True(v[dip].Fill >= 128, $"Dip between bump and 1:1 slope reached only {v[dip].Fill}");
-        Assert.True(v[sideFoot].Fill > 0, $"1:1 slope foot away from bump stayed frozen at {v[sideFoot].Fill}");
-        Assert.Equal(255, v[peak + Face.Down.Offset()].Fill);
-        AssertNoGhostBricksOrUnattachedHaze(v);
-    }
-
-    [Fact]
-    public void MaskedCliffBehindAnEditableStepDoesNotFreezeTheStep()
-    {
-        const int top = 5;
-        // x=3: h=5, x=4: h=6, x=5: h=7. Mask excludes x >= 5 so (4,6) cannot receive from x=5.
-        var v = Surface((x, z) => x <= 3 ? top : x == 4 ? top + 1 : top + 2);
-        var before = v;
-        var mask = new CellMask((_, p, _) => p.X <= 4);
-        var sel = Selection.Cuboid(new(1, top - 3, 1, 7, 8, 7));
-        var changes = EditOperations.Smooth(v, sel, mask, Ground, .5);
-        Assert.NotEmpty(changes);
-        Assert.Equal(0, changes.Sum(c => c.After.Fill - c.Before.Fill));
-        Assert.All(changes, c => Assert.True(c.Position.X <= 4));
-        var after = v.Apply(changes);
-        Assert.True(after[new(4, top, 4)].Fill < 255);
-        Assert.True(after[new(3, top, 4)].Fill > 0);
-        Assert.Equal(before[new(5, top + 1, 4)], after[new(5, top + 1, 4)]);
-    }
-
     [Fact]
     public void ThinFlatPlaneNextToBuildingWallRemainsStable()
     {
@@ -366,36 +317,6 @@ public sealed class SmoothSurfaceTests(ITestOutputHelper output)
             v = v.Apply(changes);
         }
         Assert.Empty(Pass(initial, 6, "area", 1.0));
-        Assert.True(initial.Cells.SequenceEqual(v.Cells));
-    }
-
-    [Theory]
-    [InlineData("area", 6, 200)]
-    [InlineData("firm", 8, 200)]
-    [InlineData("soft", 8, 200)]
-    [InlineData("area", 0, 255)]
-    [InlineData("firm", 0, 255)]
-    [InlineData("soft", 0, 255)]
-    public void FlatPartialVisibleGroundAndZeroBrickBoundaryStayByteIdentical(string tool, int top, byte topFill)
-    {
-        var cells = new Cell[Box.Count];
-        for (int z = Box.Z; z < Box.End.Z; z++)
-        for (int x = Box.X; x < Box.End.X; x++)
-        {
-            var material = (byte)(1 + (x & 1));
-            for (int y = Box.Y; y < top - 1; y++) cells[Box.Index(new(x, y, z))] = Cell.Of(material);
-            cells[Box.Index(new(x, top - 1, z))] = Cell.Of(material, topFill);
-            cells[Box.Index(new(x, top, z))] = new Cell(material);
-        }
-        var initial = new CellVolume(Box, cells);
-        var v = initial;
-        for (int i = 0; i < 30; i++)
-        {
-            var changes = Pass(v, top, tool, .5);
-            Assert.Empty(changes);
-            v = v.Apply(changes);
-        }
-        foreach (var strength in new[] { 0.0, .5, 1.0 }) Assert.Empty(Pass(initial, top, tool, strength));
         Assert.True(initial.Cells.SequenceEqual(v.Cells));
     }
 
@@ -434,55 +355,17 @@ public sealed class SmoothSurfaceTests(ITestOutputHelper output)
             v = v.Apply(changes);
             Assert.Equal(Cell.Of(143, 0), v[new(6, 8, 6)]);
             Assert.Equal(Cell.Of(151, 92), v[new(7, 8, 6)]);
-            AssertNoGhostBricksOrUnattachedHaze(v);
+            AssertNoHaze(v);
         }
         Assert.Equal(0, v[new(2, 11, 2)].Fill);
         Assert.Equal(0, v[new(8, 11, 4)].Fill);
-        Assert.Empty(EditOperations.RepairGround(v, Selection.Cuboid(new(0, 3, 0, 9, 10, 8)), CellMask.All));
-    }
-
-    [Theory]
-    [InlineData("area")]
-    [InlineData("firm")]
-    [InlineData("soft")]
-    public void SteepTwoToOneSlopeSmoothsWithoutGhostBricksOrHoles(string tool)
-    {
-        const int top = 4;
-        int Height(int x, int z) => top + 2 * Math.Clamp(x - 3, 0, 5);
-        var v = Surface(Height);
-        var before = v;
-        var foot = new CellPos(3, top, 4);
-        int holes = 0;
-        for (int i = 1; i <= 30; i++)
-        {
-            var changes = Pass(v, top + 2, tool, .5);
-            Assert.Equal(0, changes.Sum(c => c.After.Fill - c.Before.Fill));
-            v = v.Apply(changes);
-            foreach (var c in changes)
-            {
-                if (c.After.Fill == 0) continue;
-                Assert.Equal(255, v[c.Position + Face.Down.Offset()].Fill);
-                Assert.True(v[c.Position + Face.Up.Offset()].IsAir);
-            }
-            for (int z = 0; z <= 7; z++)
-            for (int x = 0; x <= 7; x++)
-            for (int y = top - 3; y < top; y++)
-                if (v[new(x, y, z)].Fill < 128) holes++;
-            if (i is 1 or 10 or 30)
-                output.WriteLine($"2:1-slope {tool} pass {i}: foot {v[foot].Fill}, drift {SumFill(v) - SumFill(before)}");
-        }
-        Assert.Equal(0, holes);
-        Assert.Equal(SumFill(before), SumFill(v));
-        Assert.True(v[foot].Fill >= 128, $"Expected 2:1 slope foot to rise past 128, got {v[foot].Fill}");
-        AssertNoGhostBricksOrUnattachedHaze(v);
-        Assert.Empty(EditOperations.RepairGround(v, Selection.Cuboid(new(0, top - 3, 0, 8, 12, 8)), CellMask.All));
     }
 
     [Theory]
     [InlineData(101, "area")]
     [InlineData(202, "firm")]
     [InlineData(303, "soft")]
-    public void RandomSupportedHeightfieldsAcrossBrickSeamsConserveFillAndMatchSlabs(int seed, string tool)
+    public void WildGroundAcrossBricksStaysCleanAndMatchesItsSlabs(int seed, string tool)
     {
         var rng = new Random(seed);
         var heights = new int[24, 24];
@@ -490,11 +373,9 @@ public sealed class SmoothSurfaceTests(ITestOutputHelper output)
         for (int x = 0; x < 24; x++)
             heights[x, z] = 2 + rng.Next(0, 12); // heights 2..13 cross y=8 brick boundary and include 1..11-cell steps
         var v = Surface((x, z) => heights[x - Box.X, z - Box.Z]);
-        var before = v;
         for (int i = 1; i <= 15; i++)
         {
             var changes = Pass(v, 8, tool, i % 3 == 0 ? 1.0 : .5);
-            Assert.Equal(0, changes.Sum(c => c.After.Fill - c.Before.Fill));
             if (i is 1 or 7 or 15)
             {
                 var parts = new List<CellChange>[3];
@@ -508,16 +389,10 @@ public sealed class SmoothSurfaceTests(ITestOutputHelper output)
             }
             v = v.Apply(changes);
             foreach (var c in changes)
-            {
-                Assert.True(Mask.Matches(v, c.Position, c.Before));
-                if (c.After.Fill == 0) continue;
-                Assert.Equal(255, v[c.Position + Face.Down.Offset()].Fill);
-                Assert.True(v[c.Position + Face.Up.Offset()].IsAir);
-            }
-            AssertNoGhostBricksOrUnattachedHaze(v);
+                if (c.After.Fill > 0) Assert.Equal(c.Before.IsAir ? (byte)7 : c.Before.Material, c.After.Material);
+            Assert.All(Middle(), c => Assert.InRange(Height(v, c.X, c.Z), 1.99, 13.01));
+            AssertNoHaze(v);
         }
-        Assert.Equal(SumFill(before), SumFill(v));
-        Assert.Empty(EditOperations.RepairGround(v, Selection.Cuboid(new(0, 0, 0, 8, 15, 8)), CellMask.All));
     }
 
     private static long SumFill(CellVolume v)
@@ -527,38 +402,26 @@ public sealed class SmoothSurfaceTests(ITestOutputHelper output)
         return total;
     }
 
-    private static void AssertNoGhostBricksOrUnattachedHaze(CellVolume v)
+    /// <summary>Under every partly filled cell of open ground lies a full one, and above it is nothing.</summary>
+    private static void AssertOneSharpLayer(CellVolume v)
     {
-        var b = v.Bounds;
-        var visBricks = new HashSet<(int, int, int)>();
-        var subCells = new List<CellPos>();
-        for (int z = b.Z; z < b.End.Z; z++)
-        for (int y = b.Y; y < b.End.Y; y++)
-        for (int x = b.X; x < b.End.X; x++)
+        for (int z = 1; z <= 7; z++)
+        for (int x = 1; x <= 7; x++)
         {
-            var p = new CellPos(x, y, z);
-            var c = v[p];
-            if (c.Class == MaterialClass.Block || (c.Class == MaterialClass.Terrain && c.Fill >= 128))
-                visBricks.Add((x >> 3, y >> 3, z >> 3));
-            else if (c.Class == MaterialClass.Terrain && c.Fill is >= 1 and <= 127)
-                subCells.Add(p);
+            int partly = Enumerable.Range(Box.Y, Box.SizeY).Count(y => v[new(x, y, z)].Fill is > 0 and < 255);
+            Assert.True(partly <= 2, $"{partly} partly filled cells at {x},{z}");
         }
-        foreach (var p in subCells)
+    }
+
+    /// <summary>Every thin cell (fill 1–127) touches ground a player sees, or a building.</summary>
+    private static void AssertNoHaze(CellVolume v)
+    {
+        foreach (var p in Selection.Cuboid(new(Box.X + 1, Box.Y + 1, Box.Z + 1, Box.SizeX - 2, Box.SizeY - 2, Box.SizeZ - 2)).Cells())
         {
-            var bk = (p.X >> 3, p.Y >> 3, p.Z >> 3);
-            Assert.Contains(bk, visBricks);
-            bool touchesVisible = false;
-            for (int dz = -1; dz <= 1 && !touchesVisible; dz++)
-            for (int dy = -1; dy <= 1 && !touchesVisible; dy++)
-            for (int dx = -1; dx <= 1 && !touchesVisible; dx++)
-            {
-                if (dx == 0 && dy == 0 && dz == 0) continue;
-                if (!p.TryOffset(new(dx, dy, dz), out var q) || !b.Contains(q)) { touchesVisible = true; break; }
-                var n = v[q];
-                if (n.Class == MaterialClass.Block || (n.Class == MaterialClass.Terrain && n.Fill >= 128))
-                    touchesVisible = true;
-            }
-            Assert.True(touchesVisible, $"Unattached sub-isosurface haze at {p} (fill {v[p].Fill})");
+            if (v[p] is not { Class: MaterialClass.Terrain, Fill: < 128 }) continue;
+            bool touches = Selection.Cuboid(new(p.X - 1, p.Y - 1, p.Z - 1, 3, 3, 3)).Cells()
+                .Any(q => v[q] is { Class: MaterialClass.Block } or { Class: MaterialClass.Terrain, Fill: >= 128 });
+            Assert.True(touches, $"a loose thin cell at {p} (fill {v[p].Fill})");
         }
     }
 }

@@ -397,7 +397,7 @@ public sealed class BrushOperation : ShaperOperation
         }
     }
 
-    // Soft edges: each sample uses the original immutable volume. Smooth pairs both ends at the weaker weight.
+    // Soft edges: each sample uses the original immutable volume.
     // Flatten keeps the original sample's target height. One pass, in the same order as the uniform stroke.
     private static List<SCellChange> Stroke(SCellVolume volume, CellMask mask, ICellPattern pattern, BrushStroke stroke, string falloff)
     {

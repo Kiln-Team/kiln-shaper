@@ -25,7 +25,7 @@ public class TerrainFragmentTests
     {
         var v = Volume((default, Cell.Of(12, 80)), (new(0, -1, 0), Cell.Of(12)));
         var c = Assert.Single(EditOperations.Smooth(v, Center, CellMask.All, Ground, .01));
-        Assert.Equal(Cell.Of(12, 79), c.After);
+        Assert.Equal(Cell.Of(12, 77), c.After); // a hundredth of the way down
     }
 
     [Theory]

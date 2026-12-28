@@ -601,7 +601,7 @@ public sealed class GroundTakenTests
         settings.Builder.OperationsPerMinute = 0; // no limit
         for (int x = -4; x < 18; x++)
         for (int z = -4; z < 18; z++)
-            world.Cells[new(x, 19, z)] = Voxel.Of(5, (byte)(x < 6 ? 255 : 160)); // the chest right beside a shallow dip
+            world.Cells[new(x, 19, z)] = Voxel.Of(5, (byte)(x is 4 or 5 && z is 4 or 5 ? 255 : 220)); // the chest on a low mound
         Stand(Chest);
         Select(Around);
         var before = Now();

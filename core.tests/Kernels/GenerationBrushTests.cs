@@ -119,11 +119,14 @@ public class GenerationBrushTests
     [Theory]
     [InlineData(BrushKind.Add, 0, 128)]
     [InlineData(BrushKind.Dig, 255, 128)]
-    [InlineData(BrushKind.Smooth, 255, 146)]
+    [InlineData(BrushKind.Smooth, 255, 128)]
     [InlineData(BrushKind.Flatten, 0, 128)]
     public void NumericBrushStrengthInterpolatesTerrain(BrushKind kind, byte initial, byte expected)
     {
-        var v = new CellVolume(new(0, 0, 0, 1, 1, 1), [initial == 0 ? Cell.Air : Cell.Of(1, initial)]);
+        // One cell in the air: with all of what is around it read, as the server does.
+        var cells = new Cell[27];
+        cells[13] = initial == 0 ? Cell.Air : Cell.Of(1, initial);
+        var v = new CellVolume(new(-1, -1, -1, 3, 3, 3), cells);
         var changes = BrushOperations.Stroke(v, CellMask.All, new SinglePattern(7), new(kind, default, 0, 0.5));
         var c = Assert.Single(changes);
         Assert.Equal(expected, c.After.Fill);

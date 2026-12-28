@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.15.1 — Smooth makes slopes again
+
+Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.
+
+- Smooth evens the ground out again, with the brush and on a whole area. Since 1.5.2 it only took the top off a bump and then stopped, left steps and walls as they were, and could make a natural slope rougher. Now bumps go, dips fill, and steps and walls become slopes, a little with every dab: hold the brush on a spot until you like it.
+- Level ground beside the spot no longer sinks a little when you smooth. It stays exactly as it was.
+
 ## 1.15.0 — Hold a build by the spot you choose, taller shapes and clearer previews
 
 Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.

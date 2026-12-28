@@ -5,7 +5,12 @@ namespace KilnShaper.Core.Ops;
 /// them, and any sub-isosurface terrain inside a wholly-read 8x8x8 brick that contains no visible terrain (fill 128+) or
 /// building block. Components connected to the read boundary (unknown support) stay unless inside a wholly-read
 /// brick with no visible matter.</summary>
-internal sealed class TerrainFragments(CellBox bounds, Func<CellPos, Cell> read)
+/// <param name="bounds">What was read.</param>
+/// <param name="read">The proposed result.</param>
+/// <param name="skins">Thin cells with a face on visible ground stay in any brick. The game's own ground ends in one such cell
+/// in every second column, also where that cell is alone in its brick: an edit that leaves one sharp layer (Smooth) keeps
+/// them, or level ground would sink wherever a brick starts.</param>
+internal sealed class TerrainFragments(CellBox bounds, Func<CellPos, Cell> read, bool skins = false)
 {
     internal const byte SubIsosurfaceFill = 127;
     private enum State : byte { Visiting, Keep, Drop }
@@ -22,7 +27,16 @@ internal sealed class TerrainFragments(CellBox bounds, Func<CellPos, Cell> read)
 
     internal static bool NearEmpty(Cell cell) => cell.Class == MaterialClass.Terrain && cell.Fill <= SubIsosurfaceFill;
 
-    private bool BrickAllowsSubIsosurface(CellPos p)
+    private bool BrickAllowsSubIsosurface(CellPos p) => skins && OnVisibleGround(p) || BrickHasVisible(p);
+
+    private bool OnVisibleGround(CellPos p)
+    {
+        foreach (var offset in Faces.Neighbors)
+            if (p.TryOffset(offset, out var q) && bounds.Contains(q) && read(q) is { IsAir: false } c && !NearEmpty(c)) return true;
+        return false;
+    }
+
+    private bool BrickHasVisible(CellPos p)
     {
         var key = (p.X >> 3, p.Y >> 3, p.Z >> 3);
         if (brickHasVisible.TryGetValue(key, out bool allowed)) return allowed;

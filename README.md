@@ -405,8 +405,8 @@ or hold the Shaper Wand and use the card's button. Holding a brush, `//brush` an
 the card change that one. The setup is yours, so a brush you give away works with the other player's own setup. The server and your game both need a Kiln Shaper that has
 them: with an older one on either side, only the first **Shaper Brush** works.
 
-- **Smooth** moves ground from bumps into the dips beside them, so let the brush cover the low spot too. Level ground
-  stays as it is. For a flat cut, use **Level**.
+- **Smooth** takes ground off bumps and fills the dips, a little with every dab: hold the brush on a spot until you like
+  it. Steps and walls become slopes, and edges get round. Level ground stays as it is. For a flat cut, use **Level**.
 - **Smooth** and **Level** always use the material that is already there: ground they add looks like the ground on top.
   **Raise** does too until you pick one. Where **Level**, **Lower** or **Dig** cuts into a hill you see what is inside it,
   mostly soil under the grass. **Top layer** covers it again.

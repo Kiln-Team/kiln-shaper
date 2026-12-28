@@ -115,23 +115,21 @@ public static class EditOperations
             return Cell.Air;
         });
     }
-    /// <summary>One balanced smoothing pass across the selected ground. Existing terrain keeps its material.
-    /// New terrain takes the pattern, and buildings neither give nor receive fill. Strength is 0–1.</summary>
+    /// <summary>One smoothing pass across the selected ground (<see cref="SurfaceBlur"/>). Existing terrain keeps its
+    /// material. New terrain takes the pattern, and buildings neither give nor receive fill. Strength is 0–1.</summary>
     public static List<CellChange> Smooth(CellVolume volume, Selection selection, CellMask mask, ICellPattern pattern, double strength = 1)
     {
         ValidateStrength(strength); ArgumentNullException.ThrowIfNull(pattern);
         if (strength == 0) return [];
-        Func<CellPos, Cell, double> weight = (p, c) => selection.Contains(p) && mask.Matches(volume, p, c) ? strength : 0;
-        return ComputeTerrain(volume, selection, mask, (p, c) => SmoothCell(volume, pattern, strength, p, c, weight));
+        return ComputeTerrain(volume, selection, mask, (p, c) => SmoothCell(volume, pattern, strength, p, c), skins: true);
     }
 
-    /// <summary>One sample of <see cref="Smooth"/>. The other endpoint of a transfer must also be editable.</summary>
-    internal static Cell SmoothCell(CellVolume volume, ICellPattern pattern, double strength, CellPos p, Cell c,
-        Func<CellPos, Cell, double>? weight = null)
+    /// <summary>One cell of <see cref="Smooth"/>.</summary>
+    internal static Cell SmoothCell(CellVolume volume, ICellPattern pattern, double strength, CellPos p, Cell c)
     {
         if (c.Class == MaterialClass.Block || strength == 0) return c;
         int old = c.IsAir ? 0 : c.Fill;
-        int fill = SurfaceFlow.Fill(volume, p, old, strength, weight);
+        int fill = SurfaceBlur.Fill(volume, p, old, strength);
         if (fill == old) return c;
         if (fill == 0) return Cell.Air;
         return Cell.Of(c.IsAir ? TerrainMaterial(pattern.Sample(p)) : c.Material, (byte)fill);
@@ -297,9 +295,9 @@ public static class EditOperations
     /// With <paramref name="emptyCells"/>, a cell the edit empties keeps its material at fill 0, as the game and Kiln leave
     /// it, and an empty cell the edit empties or whose cell below it changes gets <see cref="EmptyCellMaterial"/> of the
     /// result (right above ground: the ground's material; touching nothing: plain air), so <see cref="RepairGround"/>
-    /// finds nothing to change there afterwards.</summary>
+    /// finds nothing to change there afterwards. <paramref name="skins"/>: see <see cref="TerrainFragments"/>.</summary>
     internal static List<CellChange> ComputeTerrain(CellVolume volume, Selection selection, CellMask mask,
-        Func<CellPos, Cell, Cell> transform, Func<CellPos, bool>? active = null, bool emptyCells = true)
+        Func<CellPos, Cell, Cell> transform, Func<CellPos, bool>? active = null, bool emptyCells = true, bool skins = false)
     {
         ArgumentNullException.ThrowIfNull(volume);
         bool Target(CellPos p, Cell c) => selection.Contains(p) && mask.Matches(volume, p, c) && (active?.Invoke(p) ?? true);
@@ -308,7 +306,7 @@ public static class EditOperations
             var c = volume[p];
             return Target(p, c) ? transform(p, c) : c;
         }
-        var fragments = new TerrainFragments(volume.Bounds, Proposed);
+        var fragments = new TerrainFragments(volume.Bounds, Proposed, skins);
         // The result at a neighbour (fill and class only matter there), null beyond the snapshot (unknown).
         Cell? Result(CellPos p, CellPos offset)
         {
