@@ -31,7 +31,26 @@ public enum MirrorAxis
 /// <param name="SourceId">Original entity identity for removals; placement results clear it.</param>
 /// <param name="Scale">The prop's uniform size (1: as placed by default); finite and above 0. Every transform keeps it.</param>
 public sealed record PropRecord(Guid Template, Vector3 Position, double Yaw = 0, double Pitch = 0, double Roll = 0,
-    bool IsAsymmetric = false, uint ItemId = 0, ulong SourceId = 0, float Scale = 1);
+    bool IsAsymmetric = false, uint ItemId = 0, ulong SourceId = 0, float Scale = 1)
+{
+    /// <summary>What a display's slots showed when it was copied, or null. It lives in the server's memory only: no file, share
+    /// code or message has a place for it, so a record read from one has none. Every transform keeps it.</summary>
+    public IReadOnlyList<ShownItem>? Shown { get; init; }
+}
+
+/// <summary>What one slot of a display holds.</summary>
+/// <param name="Slot">The slot's place in the display's inventory.</param>
+/// <param name="Item">The item's id.</param>
+/// <param name="Count">How many of it.</param>
+/// <param name="Gear">What a piece of gear has of its own; null for anything else.</param>
+public sealed record ShownItem(int Slot, uint Item, int Count, ShownGear? Gear = null);
+
+/// <summary>A piece of gear's own values.</summary>
+/// <param name="Level">The level it was made at, without its upgrades.</param>
+/// <param name="Rarity">Its rarity as the game numbers it; -1 when unknown.</param>
+/// <param name="Unlocked">How many upgrades are unlocked.</param>
+/// <param name="GemSlot">Whether it has a gem slot.</param>
+public sealed record ShownGear(int Level, int Rarity, int Unlocked = 0, bool GemSlot = false);
 
 /// <summary>Immutable clipboard with dense local cells, selection-membership bits and continuous prop transforms.
 /// Membership bits prevent an irregular selection's unselected bounding-box corners from clearing a destination.</summary>

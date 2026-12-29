@@ -169,6 +169,7 @@ internal sealed class FakeSiteWorld : IShaperWorld, IShaperSiteWorld
             Props.Live[id] = live;
             Props.Colliders[id] = sp.Bounds;
             Props.Placements.Add((template!, sp.Position, sp.Rotation, sp.ItemId, null));
+            Props.Shelves.Placed(id, sp.Template);
             placed.Add(id);
             placedRecords.Add(live);
         }
@@ -350,6 +351,14 @@ internal sealed class SitePropsBackendFake : IPropWorld, ISitePropBoundsProvider
     public Dictionary<EntityId, PlacedProp> Live { get; } = [];
     public Dictionary<EntityId, WorldAabb> Colliders { get; } = [];
     public Dictionary<EntityId, int> ItemCounts { get; } = [];
+    /// <summary>copyDisplayedItems: the displays and what they hold.</summary>
+    public readonly Tests.Fakes.FakeShelves Shelves = new();
+    public bool IsDisplay(EntityId entity) => Shelves.IsDisplay(entity);
+    public IReadOnlyList<Core.Clipboard.ShownItem>? Shown(EntityId entity) => Shelves.Shown(entity);
+    public IReadOnlyList<DisplaySlot>? Slots(EntityId entity) => Shelves.Slots(entity);
+    public Task<DisplaySlot?> Show(EntityId entity, Core.Clipboard.ShownItem item) => Shelves.Show(entity, item);
+    public Task<bool> TakeShown(EntityId entity, DisplaySlot expected, bool check) => Shelves.TakeShown(entity, expected, check);
+    public bool GearUpgradesAvailable => Shelves.Upgrades;
     public List<(PropTemplate Template, WorldPosition Position, Quaternion Rotation, uint Item, float? Scale)> Placements { get; } = [];
     public List<EntityId> SuppressedLoot { get; } = [];
     public List<EntityId> SuppressLootCalls { get; } = [];
@@ -382,6 +391,7 @@ internal sealed class SitePropsBackendFake : IPropWorld, ISitePropBoundsProvider
         Live[id] = new PlacedProp(id, template.Id, template.Name, position, rotation,
             scale is { } s ? new Vector3(s) : Vector3.One, usedItem, TemplateKind.Prop, PropFlags.None);
         Placements.Add((template, position, rotation, usedItem, scale));
+        Shelves.Placed(id, template.Id);
         return id;
     }
 

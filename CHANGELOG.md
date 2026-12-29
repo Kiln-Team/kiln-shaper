@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New server setting `copyDisplayedItems`, off by default. With it on, Copy, Cut and Repeat bring along the items that coasters, plates, weapon stands, mannequins, showcases and other displays show, and paste puts them into the new displays. **This doubles items.** Chests and other containers stay empty, a Blueprint never holds items, and nothing is filled while `requireMaterials` is on. Gear keeps its level, rarity and upgrades; its gems and dye are not copied. Undo takes the pasted displays away with what was put into them, and leaves a display that holds anything else.
+
 ## 1.15.2 — Copies that bring everything along, and moving them one cell at a time
 
 Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.

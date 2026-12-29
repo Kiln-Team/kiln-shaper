@@ -412,6 +412,14 @@ internal sealed class PropsBackendFake : IPropWorld
     public bool NotReady;
     /// <summary>Filled item slots per object (missing: 0; null: can't be read).</summary>
     public readonly Dictionary<EntityId, int?> ItemsIn = [];
+    /// <summary>copyDisplayedItems: the displays and what they hold.</summary>
+    public readonly Fakes.FakeShelves Shelves = new();
+    public bool IsDisplay(EntityId entity) => Shelves.IsDisplay(entity);
+    public IReadOnlyList<Core.Clipboard.ShownItem>? Shown(EntityId entity) => Shelves.Shown(entity);
+    public IReadOnlyList<DisplaySlot>? Slots(EntityId entity) => Shelves.Slots(entity);
+    public Task<DisplaySlot?> Show(EntityId entity, Core.Clipboard.ShownItem item) => Shelves.Show(entity, item);
+    public Task<bool> TakeShown(EntityId entity, DisplaySlot expected, bool check) => Shelves.TakeShown(entity, expected, check);
+    public bool GearUpgradesAvailable => Shelves.Upgrades;
     public readonly List<(Guid Template, WorldPosition At)> Loose = [];
     public IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box) => Loose;
     public readonly HashSet<EntityId> WorldsOwn = [];
@@ -520,6 +528,7 @@ internal sealed class PropsBackendFake : IPropWorld
         PlacedTemplates.Add(t.Id);
         var id = new EntityId(next++);
         Live[id] = PropsFixture.Chair(id, p) with { Template = t.Id, TemplateName = t.Name, Rotation = q, ItemId = item == uint.MaxValue ? 0 : item, Scale = new(scale ?? 1) };
+        Shelves.Placed(id, t.Id);
         return id;
     }
     /// <summary>prop-hands review: entities whose removal Kiln refuses.</summary>

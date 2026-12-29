@@ -295,13 +295,19 @@ internal static class SitePasteRunner
             }
         }
 
+        // copyDisplayedItems: the plan's objects are the clipboard's, in the same order.
+        var filling = new List<(EntityId, IReadOnlyList<ShownItem>)>();
+        for (int i = 0; i < applied.Props.Count && i < clipboard.Props.Length; i++)
+            if (clipboard.Props[i].Shown is { } shown) filling.Add((applied.Props[i], shown));
+        string displays = await Displays.FillAsync(ctx, props, filling, applied.JournalId);
+
         if (!applied.Ok)
         {
             string refundNote = await RefundForFailedApplyAsync(ctx, payment!, applied);
             if (applied.Applied.Count > 0 || applied.Unverified.Count > 0)
                 RecordKeptArea(ctx, evaluated.Plan);
             var code = RefusalCodeFor(applied.Conflict?.Code, authDiagnostics);
-            string reason = FormatApplyFailure(ctx, applied, applied.Conflict is { } why ? Words(ctx, evaluated.Plan, why, props, effectiveSite.MaxDepth, prepared.Unmeasured, measured) : null) + refundNote;
+            string reason = FormatApplyFailure(ctx, applied, applied.Conflict is { } why ? Words(ctx, evaluated.Plan, why, props, effectiveSite.MaxDepth, prepared.Unmeasured, measured) : null) + refundNote + displays;
             ShaperArgs? partialData = applied.JournalId != 0 || applied.Applied.Count > 0 || applied.Props.Count > 0 || applied.Unverified.Count > 0
                 ? new ShaperArgs()
                     .Set(SiteArgs.ResultMode, 1)
@@ -326,7 +332,7 @@ internal static class SitePasteRunner
             .Set(SiteArgs.ResultProps, applied.Props.Count);
 
         string summary = ShaperLocale.In(ctx.Language, "site.ops.applied",
-            applied.Applied.Count, applied.Props.Count, evaluated.Plan.SupportWrites, evaluated.Plan.ClearanceWrites) + propNote;
+            applied.Applied.Count, applied.Props.Count, evaluated.Plan.SupportWrites, evaluated.Plan.ClearanceWrites) + propNote + displays;
         return OperationOutcome.Done(summary, applied.Applied.Count, applied.JournalId, resultData);
     }
 

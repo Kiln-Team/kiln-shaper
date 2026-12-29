@@ -99,6 +99,7 @@ public abstract class HistoryStepOperation : ShaperOperation
         // The pipeline holds this player's edit slot for the entire queued/paced reversal. Kiln does a small step right inside
         // the call, so many of them are spread over ticks here.
         var note = Props.PropHistory.Listen();
+        bool emptyAgain = false; // a redo brought back displays that an undo had emptied
         var done = new List<HistoryStep>();
         OperationOutcome? stopped = null;
         var turns = new CellIo.Pacer(ctx, int.MaxValue, throwOnCancel: false);
@@ -114,6 +115,8 @@ public abstract class HistoryStepOperation : ShaperOperation
                 break;
             }
             if (no is not null) { stopped = no; break; }
+            // copyDisplayedItems: what that paste put into its displays goes with them.
+            if (!Forward) await Props.Displays.TakeBackAsync(ctx, next.JournalId);
             HistoryStep? step;
             try { step = Forward ? await ctx.World.Redo(owner) : await ctx.World.Undo(owner); }
             catch (Exception e) when (e is BuildException or KilnUnavailableException or TimeoutException or OutOfMemoryException || done.Count > 0)
@@ -126,6 +129,7 @@ public abstract class HistoryStepOperation : ShaperOperation
             }
             if (step is null) break;
             done.Add(step);
+            emptyAgain |= Forward && Props.Displays.CameBackEmpty(ctx.Services, next.JournalId);
             if (!step.Complete && step.CellsRestored == 0) break;
         }
         if (done.Count == 0)
@@ -163,6 +167,7 @@ public abstract class HistoryStepOperation : ShaperOperation
         if (text.Length == whole && done.Any(s => !s.Complete))
             text += " " + (Forward ? ShaperLocale.In(language, "ops.history_step.part_not_redone") : ShaperLocale.In(language, "ops.history_step.part_not_undone"));
         text += note.Text(language); // an object that came back without its item
+        if (emptyAgain) text += " " + ShaperLocale.In(language, "ops.displays.redone_empty");
         if (stopped is not null) text += " " + stopped.Text;
         if (done.Count < count) text += " " + ShaperLocale.In(language, "ops.history_step.stopped_after", done.Count, count);
         var data = new ShaperArgs().Set("steps", done.Count).Set("cells", restored).Set("kept", kept);

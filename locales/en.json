@@ -2895,6 +2895,16 @@
       "depth": "Depth",
       "cells": "Cells"
     },
+    "displays": {
+      "unread_one": "{0:N0} display couldn't be read: its copy stays empty.",
+      "unread_other": "{0:N0} displays couldn't be read: their copies stay empty.",
+      "missed_one": "{0:N0} item couldn't be put into a display.",
+      "missed_other": "{0:N0} items couldn't be put into displays.",
+      "gear": "Gear in displays keeps its level, rarity and upgrades; gems and dye are not copied.",
+      "gear_bare": "Gear in displays keeps its level and rarity; upgrades, gems and dye are not copied.",
+      "left_empty": "The new displays stay empty: this server doesn't copy their items now.",
+      "redone_empty": "Displays come back empty."
+    },
     "objects": {
       // notes that follow a reply; {0} how many objects
       "guarded_kept_one": "{0:N0} Flame Altar or protected object was left in place.",
@@ -2934,6 +2944,7 @@
       "emptied_no_undo_one": "Removing {0:N0} container takes the items in it too, and Undo is off here: they don't come back.",
       "emptied_no_undo_other": "Removing {0:N0} containers takes the items in them too, and Undo is off here: they don't come back.",
       "copied_empty": "Containers and displays (coasters, plates) are copied empty; their items stay in the originals.",
+      "copied_empty_containers": "Containers are copied empty; their items stay in the originals.",
       "undo_unstretched_one": "{0:N0} object stretched unevenly comes back unstretched if you undo.",
       "undo_unstretched_other": "{0:N0} objects stretched unevenly come back unstretched if you undo.",
       "undo_normal_size_one": "{0:N0} resized object comes back at the normal size if you undo: this server can't place objects at a different size.",

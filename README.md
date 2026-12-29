@@ -591,6 +591,7 @@ free.
 | `requireMaterials` / `adminsBuildFree` | Survival building / admins don't pay | `false` |
 | `temporaryByDefault` | New changes go at the next restart | `false` |
 | `allowPastedChestLoot` | Copies of the world's loot chests may roll fresh loot. Copying never copies what was inside | `false` |
+| `copyDisplayedItems` | Copy, Cut and Repeat bring along what coasters, plates, weapon stands and other displays show. **This doubles items.** Never what chests hold, nothing while `requireMaterials` is on, and never into a Blueprint | `false` |
 | `historyEntries` / `historyCells` | Undo steps and cells kept per player. The newest change always stays undoable; 0 entries turns undo off | 64 / 25,165,824 |
 | `editMsPerTick` | Server time one big change may use each tick, in milliseconds (0.25 to 50); all big changes running at once share at most four times this | 2 |
 | `editChunksPerTick` | The most pieces of the world one change writes each tick (0: only the time counts) | 0 |

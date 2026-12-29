@@ -74,12 +74,13 @@ internal static class AreaObjects
     /// <summary>A typed <c>confirm</c> word, or <c>confirm=1</c> (<c>yes</c>), typed or from the card.</summary>
     public static bool Confirmed(OperationContext ctx) => ctx.Args.GetBool("confirm") || ctx.Args.Items.Any(IsConfirmWord);
 
-    /// <summary>The objects in the selection that the edit takes (an object belongs to the cell its position is in).</summary>
-    public static AreaObjectPick Pick(OperationContext ctx, IPropWorld world, AreaObjectUse use)
+    /// <summary>The objects in the selection that the edit takes (an object belongs to the cell its position is in).
+    /// <paramref name="shown"/>: the copy brings what displays show (<see cref="Displays"/>).</summary>
+    public static AreaObjectPick Pick(OperationContext ctx, IPropWorld world, AreaObjectUse use, bool shown = false)
     {
         if (!Wanted(ctx) || ctx.Selection is not { } selection) return AreaObjectPick.None;
         var found = Find(ctx, world, selection, use, out var left);
-        return WithLeft(ctx, Classify(ctx, world, use, found), left);
+        return WithLeft(ctx, Classify(ctx, world, use, found, world.IdentityState, world.ItemsInside, shown), left);
     }
 
     /// <summary>An object's position decides whether it belongs in the selection. On copy, explain pieces
@@ -115,7 +116,7 @@ internal static class AreaObjects
     /// <summary>perf-mod: <see cref="Pick"/>, with each object's settings and contents read over ticks (at most four times
     /// <see cref="ShaperServerSettings.EditObjectsPerTick"/> objects a tick, within the edit's time), so an area with
     /// thousands of objects never reads them all in one tick. Tick thread; the same pick.</summary>
-    public static async Task<AreaObjectPick> PickAsync(OperationContext ctx, IPropWorld world, AreaObjectUse use)
+    public static async Task<AreaObjectPick> PickAsync(OperationContext ctx, IPropWorld world, AreaObjectUse use, bool shown = false)
     {
         if (!Wanted(ctx) || ctx.Selection is not { } selection) return AreaObjectPick.None;
         var found = Find(ctx, world, selection, use, out var left);
@@ -133,7 +134,7 @@ internal static class AreaObjects
             }
         }
         return WithLeft(ctx, Classify(ctx, world, use, found,
-            e => identity.TryGetValue(e, out var s) ? s : world.IdentityState(e), e => items.TryGetValue(e, out var n) ? n : world.ItemsInside(e)), left);
+            e => identity.TryGetValue(e, out var s) ? s : world.IdentityState(e), e => items.TryGetValue(e, out var n) ? n : world.ItemsInside(e), shown), left);
     }
 
     /// <summary>Whether the rule looks at an object at all: not an altar, not a living animal or NPC, and a template the
@@ -147,7 +148,7 @@ internal static class AreaObjects
         Classify(ctx, world, use, found, world.IdentityState, world.ItemsInside);
 
     private static AreaObjectPick Classify(OperationContext ctx, IPropWorld world, AreaObjectUse use, IReadOnlyList<PlacedProp> found,
-        Func<EntityId, PropIdentityState> identityOf, Func<EntityId, int?> itemsOf)
+        Func<EntityId, PropIdentityState> identityOf, Func<EntityId, int?> itemsOf, bool shown = false)
     {
         if (found.Count == 0) return AreaObjectPick.None;
         int guarded = 0, beacons = 0;
@@ -209,7 +210,7 @@ internal static class AreaObjects
                 if (size is null) lostStretch++;
                 else if (!PropScales.IsNormal(size.Value) && !world.ScaleAvailable) lostSize++;
             }
-            else if (items > 0) copiedFull++;
+            else if (items > 0 && !(shown && world.IsDisplay(p.Entity))) copiedFull++;
             taken.Add(p);
         }
 
@@ -229,7 +230,7 @@ internal static class AreaObjects
             note += undo
                 ? Sentence(emptied, ShaperLocale.In(l, "ops.objects.emptied_one", emptied), ShaperLocale.In(l, "ops.objects.emptied_other", emptied))
                 : Sentence(emptied, ShaperLocale.In(l, "ops.objects.emptied_no_undo_one", emptied), ShaperLocale.In(l, "ops.objects.emptied_no_undo_other", emptied));
-        if (copiedFull > 0) note += " " + ShaperLocale.In(l, "ops.objects.copied_empty");
+        if (copiedFull > 0) note += " " + (shown ? ShaperLocale.In(l, "ops.objects.copied_empty_containers") : ShaperLocale.In(l, "ops.objects.copied_empty"));
         if (undo && lostStretch > 0)
             note += Sentence(lostStretch, ShaperLocale.In(l, "ops.objects.undo_unstretched_one", lostStretch),
                 ShaperLocale.In(l, "ops.objects.undo_unstretched_other", lostStretch));

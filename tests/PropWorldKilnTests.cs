@@ -1,6 +1,7 @@
 using System.Numerics;
 using Kiln;
 using KilnShaper.Operations;
+using KilnShaper.Core.Clipboard;
 using KilnShaper.Props;
 using KilnShaper.Server;
 using KilnShaper.Tests.Fakes;
@@ -338,6 +339,64 @@ public sealed class PropWorldKilnTests
         Assert.Same(KilnPropWorld.For(services), property.GetValue(new DeletePropsOperation(services)));
     }
 
+    private static InventorySlot Held(SlotId slot, ItemId item, int count, EntityId entity = default, int level = 0, bool gear = false) =>
+        new(slot, item, count, entity, level, gear ? ItemRarity.Epic : null, default, 0, gear, false, false, 0);
+    // A display's eight slots: a stack in the second and a weapon in the fifth.
+    private static InventoryContents Shelf(params InventorySlot[] held) => new(Chair, true, 0, 8, 8, [],
+        Enumerable.Range(0, 8).Select(i => held.FirstOrDefault(s => s.Slot == new SlotId((ulong)(100 + i))) ?? Held(new((ulong)(100 + i)), ItemId.None, 0)).ToArray());
+
+    [Fact]
+    public async Task A_display_is_read_slot_by_slot_and_gear_with_the_level_it_was_made_at()
+    {
+        var kiln = new FakeKiln { Display = true, Inventory = Shelf(Held(new(101), new(5), 3), Held(new(104), new(6), 1, new(77), 31, gear: true)) };
+        var world = new KilnPropWorld(() => [], kiln);
+        Assert.True(world.IsDisplay(Chair));
+        // without the gear read the slot's own level and rarity are what there is
+        Assert.Equal([new(1, 5, 3), new(4, 6, 1, new ShownGear(31, (int)ItemRarity.Epic))], world.Shown(Chair)!);
+        kiln.Gear = new GearState(default, new(6), ItemRarity.Epic, ItemRarity.Epic, ItemRarity.Legendary, 31, 28, 4, 3, 32, true, null, null, []);
+        Assert.Equal(new ShownGear(28, (int)ItemRarity.Epic, 3, true), world.Shown(Chair)![1].Gear);
+
+        // put into an empty one: the same slot, the made level and the upgrades apart
+        var shown = world.Shown(Chair)![1];
+        kiln.Inventory = Shelf();
+        var put = await world.Show(Chair, shown);
+        Assert.Equal(4, put!.Slot);
+        var given = Assert.Single(kiln.Given);
+        Assert.Equal((new ItemId(6), 1, new SlotId(104)), (given.Item, given.Count, given.Slot));
+        Assert.Equal(new Gear(28, ItemRarity.Epic) { Unlocked = 3, GemSlot = true }, given.Gear);
+        // a slot that holds something is left alone
+        Assert.Null(await world.Show(Chair, shown));
+        Assert.Single(kiln.Given);
+        // a build that can't make upgrades makes it without them
+        kiln.GearOptions = false;
+        kiln.Inventory = Shelf();
+        await world.Show(Chair, shown);
+        Assert.Equal(new Gear(28, ItemRarity.Epic), kiln.Given[^1].Gear);
+    }
+
+    [Fact]
+    public async Task A_slot_is_taken_only_while_it_holds_what_is_expected()
+    {
+        var kiln = new FakeKiln { Display = true, Inventory = Shelf(Held(new(101), new(5), 3)) };
+        var world = new KilnPropWorld(() => [], kiln);
+        var expected = Assert.Single(world.Slots(Chair)!);
+        Assert.True(await world.TakeShown(Chair, expected, check: true));
+        Assert.False(await world.TakeShown(Chair, expected with { Count = 2 }, check: false));
+        Assert.False(await world.TakeShown(Chair, expected with { Slot = 0 }, check: false));
+        Assert.Equal([(new SlotId(101), true)], kiln.Taken);
+    }
+
+    [Fact]
+    public void Nothing_is_read_from_an_inventory_that_is_not_set_up()
+    {
+        var kiln = new FakeKiln { Display = true, Inventory = Contents(ready: false, used: 0) };
+        var world = new KilnPropWorld(() => [], kiln);
+        Assert.Null(world.Shown(Chair));
+        Assert.Null(world.Slots(Chair));
+        kiln.ItemsAvailable = false;
+        Assert.False(world.IsDisplay(Chair));
+    }
+
     private static InventoryContents Contents(bool ready, int used) => new(Chair, ready, 0, 8, 8, [],
         Enumerable.Range(0, used).Select(_ => new InventorySlot(default, new ItemId(5), 1, EntityId.None, 0, null, default, 0, false, false, false, 0)).ToArray());
 
@@ -500,6 +559,26 @@ public sealed class PropWorldKilnTests
         public bool Settling(EntityId entity) => Fresh.Contains(entity);
         public bool ItemsAvailable { get; set; } = true;
         public InventoryContents? Contents(EntityId entity) => Inventory;
+        public bool Display, GearOptions = true;
+        public bool IsDisplay(EntityId entity) => Display;
+        public GearState? Gear;
+        public GearState? GearOf(InventorySlot slot) => Gear;
+        public bool GearOptionsAvailable => GearOptions;
+        public readonly List<(ItemId Item, int Count, Gear? Gear, SlotId Slot)> Given = [];
+        public readonly List<(SlotId Slot, bool Check)> Taken = [];
+        private static ItemsResult Done(ItemId item, int count) => new(ItemsStatus.Done, Chair, item, count, count, [], "", 0, 0, false);
+        public Task<ItemsResult> Give(EntityId entity, ItemId item, int count, Gear? gear, SlotId slot)
+        {
+            Given.Add((item, count, gear, slot));
+            var slots = Inventory!.Slots.Select(s => s.Slot == slot ? Held(s.Slot, item, count) : s).ToArray();
+            Inventory = Inventory with { Slots = slots };
+            return Task.FromResult(Done(item, count));
+        }
+        public Task<ItemsResult> Take(EntityId entity, InventorySlot slot, bool check)
+        {
+            Taken.Add((slot.Slot, check));
+            return Task.FromResult(Done(slot.Item, slot.Count));
+        }
         public bool LootChestsAvailable => true;
         public bool HasLootPolicy(EntityId entity) => LootPolicy;
         public bool HasAltarClass(EntityId entity) => AltarClass;

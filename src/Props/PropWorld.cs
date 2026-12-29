@@ -58,6 +58,26 @@ public interface IPropWorld
     /// when that can't be read. Removing an object takes what is in it too; Kiln 32.18's undo brings the items back.</summary>
     int? ItemsInside(EntityId entity) => null;
 
+    /// <summary>Whether the object is a display (<see cref="Displays.Component"/>). Chests and other containers aren't.</summary>
+    bool IsDisplay(EntityId entity) => false;
+
+    /// <summary>What a display's slots show, as it can be put into another one; null when that can't be read.</summary>
+    IReadOnlyList<Core.Clipboard.ShownItem>? Shown(EntityId entity) => null;
+
+    /// <summary>A display's filled slots as they are now; null when that can't be read (not set up yet, or gone).</summary>
+    IReadOnlyList<DisplaySlot>? Slots(EntityId entity) => null;
+
+    /// <summary>Puts <paramref name="item"/> into its slot of a display, which must be empty. What the slot then holds, or
+    /// null when it couldn't be put in.</summary>
+    Task<DisplaySlot?> Show(EntityId entity, Core.Clipboard.ShownItem item) => Task.FromResult<DisplaySlot?>(null);
+
+    /// <summary>Takes a display's slot out, only while it holds exactly <paramref name="expected"/> and no gem someone set
+    /// into it. With <paramref name="check"/> nothing is taken: the answer says whether it could be.</summary>
+    Task<bool> TakeShown(EntityId entity, DisplaySlot expected, bool check) => Task.FromResult(false);
+
+    /// <summary>Gear put into a display keeps its upgrades and gem slot (this build of the game can make it so).</summary>
+    bool GearUpgradesAvailable => false;
+
     /// <summary>The object this one is attached to (a candle: its table), None when it stands on blocks or the ground, null
     /// when that can't be read or the game is still <see cref="Settling"/> it. The game destroys it soon after that object is gone
     /// (<see cref="Operations.RemovalOrder"/>).</summary>
@@ -111,6 +131,12 @@ internal interface IPropKiln
     PropRemoveRefusal Remove(EntityId entity, BuildOptions options);
     bool ItemsAvailable { get; }
     InventoryContents? Contents(EntityId entity);
+    bool IsDisplay(EntityId entity) => false;
+    /// <summary>One piece of gear's own values, or null when they can't be read.</summary>
+    GearState? GearOf(InventorySlot slot) => null;
+    bool GearOptionsAvailable => false;
+    Task<ItemsResult> Give(EntityId entity, ItemId item, int count, Gear? gear, SlotId slot) => throw new KilnUnavailableException("kiln.items", "No items here.");
+    Task<ItemsResult> Take(EntityId entity, InventorySlot slot, bool check) => throw new KilnUnavailableException("kiln.items", "No items here.");
     /// <summary>What the game has attached the object to; None: to no object, or it never attaches.</summary>
     EntityId AttachedTo(EntityId entity);
     /// <summary>The game attaches such an object and hasn't yet: <see cref="AttachedTo"/> says nothing then.</summary>
@@ -171,6 +197,15 @@ internal sealed class PropKiln : IPropKiln
     public bool ItemsAvailable => Kiln.Items.Available;
     [RequiresCapability("kiln.items")]
     public InventoryContents? Contents(EntityId entity) => Kiln.Items.Read(entity);
+    public bool IsDisplay(EntityId entity) => World.Available && World.Has(entity, Displays.Component);
+    public GearState? GearOf(InventorySlot slot) => Kiln.Items.GearReadAvailable && !slot.Ref.IsNone ? Kiln.Items.GearOf(slot.Ref) : null;
+    public bool GearOptionsAvailable => Kiln.Items.GearOptionsAvailable;
+    [RequiresCapability("kiln.items")]
+    public Task<ItemsResult> Give(EntityId entity, ItemId item, int count, Gear? gear, SlotId slot) =>
+        Kiln.Items.Give(entity, item, count, gear, GiveOptions.AllOrNothing | GiveOptions.NoMerge, slot);
+    // The checked take leaves a piece of gear that someone set a gem into since.
+    [RequiresCapability("kiln.items")]
+    public Task<ItemsResult> Take(EntityId entity, InventorySlot slot, bool check) => Kiln.Items.TakeChecked(entity, slot, check);
     private const string Attachment = "keen::ecs::DynamicAttachToSurface";
     public EntityId AttachedTo(EntityId entity) =>
         Reflected.Component(entity, Attachment) is { } held ? new(Id(held["attachmentContainerId"])) : EntityId.None;
@@ -379,6 +414,55 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
             return kiln.Contents(entity) is { } inside ? inside.Initialized ? inside.UsedSlots : null : 0;
         }
         catch (KilnUnavailableException) { return null; }
+    }
+    public bool IsDisplay(EntityId entity) => kiln.ItemsAvailable && kiln.IsDisplay(entity);
+    public bool GearUpgradesAvailable => kiln.ItemsAvailable && kiln.GearOptionsAvailable;
+    // Null until the game has set the inventory up. A slot's place is its place in this list, the same for every object of a kind.
+    private InventoryContents? Inventory(EntityId entity)
+    {
+        if (!kiln.ItemsAvailable) return null;
+        try { return kiln.Contents(entity) is { Initialized: true } inside ? inside : null; }
+        catch (KilnUnavailableException) { return null; }
+    }
+    public IReadOnlyList<Core.Clipboard.ShownItem>? Shown(EntityId entity) => Inventory(entity) is not { } inside ? null :
+        [.. inside.Slots.Select((s, at) => (Slot: s, At: at)).Where(x => !x.Slot.IsEmpty)
+            .Select(x => new Core.Clipboard.ShownItem(x.At, x.Slot.Item.Value, x.Slot.Count, x.Slot.IsGear ? GearOf(x.Slot) : null))];
+    // The level it was made at and its upgrades apart, as Kiln makes an item: together they are the original's level.
+    private Core.Clipboard.ShownGear GearOf(InventorySlot slot)
+    {
+        GearState? gear = null;
+        try { gear = kiln.GearOf(slot); }
+        catch (Exception e) when (e is KilnUnavailableException or ArgumentException or InvalidOperationException) { }
+        return gear is { } g ? new(g.BaseLevel, (int)g.Rarity, g.Unlocked, g.HasSocket)
+            : new(slot.Level, slot.Rarity is { } rarity ? (int)rarity : -1);
+    }
+    private static DisplaySlot Slot(InventorySlot s, int at) => new(at, s.Item.Value, s.Count, s.ItemEntity.Value, s.Level, s.Rarity is { } rarity ? (int)rarity : -1);
+    public IReadOnlyList<DisplaySlot>? Slots(EntityId entity) => Inventory(entity) is not { } inside ? null :
+        [.. inside.Slots.Select((s, at) => (Slot: s, At: at)).Where(x => !x.Slot.IsEmpty).Select(x => Slot(x.Slot, x.At))];
+    public async Task<DisplaySlot?> Show(EntityId entity, Core.Clipboard.ShownItem item)
+    {
+        if (Inventory(entity) is not { } inside || item.Slot >= inside.Slots.Count || !inside.Slots[item.Slot].IsEmpty) return null;
+        Gear? gear = null;
+        if (item.Gear is { } own)
+        {
+            ItemRarity? rarity = own.Rarity < 0 ? null : (ItemRarity)own.Rarity;
+            gear = kiln.GearOptionsAvailable ? new Gear(own.Level, rarity) { Unlocked = own.Unlocked, GemSlot = own.GemSlot } : new Gear(own.Level, rarity);
+        }
+        try
+        {
+            var gave = await kiln.Give(entity, new ItemId(item.Item), item.Count, gear, inside.Slots[item.Slot].Slot);
+            if (gave.Status != ItemsStatus.Done) return null;
+        }
+        catch (Exception e) when (e is KilnUnavailableException or ArgumentException or InvalidOperationException) { return null; }
+        return Slots(entity)?.FirstOrDefault(s => s.Slot == item.Slot && s.Item == item.Item && s.Count == item.Count);
+    }
+    public async Task<bool> TakeShown(EntityId entity, DisplaySlot expected, bool check)
+    {
+        if (Inventory(entity) is not { } inside || expected.Slot >= inside.Slots.Count) return false;
+        var now = inside.Slots[expected.Slot];
+        if (now.IsEmpty || Slot(now, expected.Slot) != expected) return false;
+        try { return (await kiln.Take(entity, now, check)).Status == ItemsStatus.Done; }
+        catch (Exception e) when (e is KilnUnavailableException or ArgumentException or InvalidOperationException) { return false; }
     }
     public bool LootChestsAvailable => kiln.LootChestsAvailable;
     public bool NetworkHoldsAvailable => kiln.HoldsAvailable;
