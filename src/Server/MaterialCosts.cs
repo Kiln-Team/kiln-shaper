@@ -181,7 +181,9 @@ public static class MaterialCostGate
     }
 
     /// <summary>Resolves required items and checks stock without taking anything.</summary>
-    public static MaterialEvaluation Evaluate(OperationContext ctx, IReadOnlyDictionary<byte, long> cellsByMaterial, CellBox box)
+    /// <param name="checkStock">False: the caller asks for the stock itself, together with what else it needs. Every item in the
+    /// player's bag and chests is read for that.</param>
+    public static MaterialEvaluation Evaluate(OperationContext ctx, IReadOnlyDictionary<byte, long> cellsByMaterial, CellBox box, bool checkStock = true)
     {
         if (!IsActive(ctx)) return MaterialEvaluation.FreeResult;
         var positive = new List<(byte Material, long Cells)>();
@@ -237,7 +239,7 @@ public static class MaterialCostGate
             }
         }
         var requirements = ordered.Select(id => byItem[id]).ToArray();
-        var stock = bank.CheckStock(ctx.Caller.Player, box, ctx.Grant.Admin, requirements);
+        var stock = checkStock ? bank.CheckStock(ctx.Caller.Player, box, ctx.Grant.Admin, requirements) : new(true, []);
         return new MaterialEvaluation(false, stock.Ok, requirements, stock.Missing)
         {
             Multiplier = multiplier,

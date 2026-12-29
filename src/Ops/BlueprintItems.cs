@@ -130,8 +130,9 @@ internal static class BlueprintItems
         {
             if (p.Pickup is { } pickup)
             {
-                if (++loose > MaxLoose || pickup.Rarity < 0) throw Invalid();
-                Row(-1, 0, pickup.ItemGuid, pickup.Count, new(pickup.Level, pickup.Rarity));
+                if (++loose > MaxLoose) throw Invalid();
+                // The game's byte: only gear has one of the rarities.
+                Row(-1, 0, pickup.ItemGuid, pickup.Count, new(pickup.Level, pickup.Rarity is >= 0 and <= 4 ? pickup.Rarity : -1));
                 w.Write(p.Position.X); w.Write(p.Position.Y); w.Write(p.Position.Z);
                 w.Write(Math.IEEERemainder(p.Yaw, Math.Tau)); w.Write(Math.IEEERemainder(p.Pitch, Math.Tau)); w.Write(Math.IEEERemainder(p.Roll, Math.Tau));
                 continue;
@@ -166,12 +167,12 @@ internal static class BlueprintItems
             if (gear is { Rarity: < -1 or > 4 } or { Unlocked: > 5 }) throw Invalid();
             if (owner == -1)
             {
-                if (loose.Count >= MaxLoose || slot != 0 || gear is not { Rarity: >= 0, Unlocked: 0, GemSlot: false }) throw Invalid();
+                if (loose.Count >= MaxLoose || slot != 0 || gear is not { Unlocked: 0, GemSlot: false }) throw Invalid();
                 var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                 if (!(pos.X >= 0 && pos.X <= size.X && pos.Y >= 0 && pos.Y <= size.Y && pos.Z >= 0 && pos.Z <= size.Z)) throw Invalid();
                 double Angle() => r.ReadDouble() is >= -Math.PI and <= Math.PI and var angle ? angle : throw Invalid();
                 loose.Add(new(LooseObjects.Template, pos, Angle(), Angle(), Angle(), IsAsymmetric: true)
-                    { Pickup = new LooseItem(0, count, gear.Level, gear.Rarity) { ItemGuid = guid } });
+                    { Pickup = new LooseItem(0, count, gear.Level, gear.Rarity < 0 ? byte.MaxValue : gear.Rarity) { ItemGuid = guid } });
                 continue;
             }
             if (!seen.Add((owner, slot)) || (slot == -1 || gear is not null) && count != 1) throw Invalid();

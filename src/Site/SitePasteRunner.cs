@@ -142,11 +142,10 @@ internal static class SitePasteRunner
         if (omissions is not null) propNote += omissions;
         if (includeProps && clipboard.Props.Length > 0)
         {
-            var resolved = await BlueprintItems.Translate(ctx, props, clipboard.Props.ToArray());
-            clipboard = BlueprintItems.Replace(clipboard, resolved.Props);
-            propNote += resolved.Note;
-            if (MaterialCostGate.IsActive(ctx))
-                priced = clipboard = clipboard.MapProps(p => PasteItems.Furniture(props, p));
+            var here = await HereAsync(ctx, props, clipboard);
+            clipboard = here.All;
+            propNote += here.Note;
+            if (here.Paid) priced = clipboard;
             foreach (var p in clipboard.Props)
             {
                 if (p.Pickup is not { } item) continue;
@@ -158,7 +157,7 @@ internal static class SitePasteRunner
                     return OperationOutcome.Refused(RefusalCode.WorldRefused, denied.TextFor(ctx));
                 loose.Add(new(item, null, new(atWorld, ClipboardProps.Rotation(p with { Yaw = p.Yaw + turns * Math.PI / 2 }))));
             }
-            if (loose.Count > 0) clipboard = clipboard.WithoutProps(p => p.Pickup is not null);
+            clipboard = here.Standing;
             foreach (var p in clipboard.Props)
             {
                 if (!PropScales.IsNormal(p.Scale))
@@ -216,7 +215,7 @@ internal static class SitePasteRunner
         evaluated = InPlayersWords(ctx, evaluated, props, effectiveSite.MaxDepth, prepared.Unmeasured, measured);
 
         var materialCounts = MaterialCountsOf(evaluated.Plan);
-        var costEval = MaterialCostGate.Evaluate(ctx, materialCounts, evaluated.Plan.Footprint);
+        var costEval = MaterialCostGate.Evaluate(ctx, materialCounts, evaluated.Plan.Footprint, checkStock: priced is null);
         foreach (var change in loose)
             if (!evaluated.Plan.Footprint.Contains(ctx.World.CellOf(change.Put!.At)))
                 return OperationOutcome.Refused(RefusalCode.WorldRefused, ShaperLocale.In(ctx.Language, "ops.clipboard.outside_checked"));
@@ -357,17 +356,13 @@ internal static class SitePasteRunner
             RecordKeptArea(ctx, evaluated.Plan);
 
         var inverse = new List<PickupHistory.Change>();
-        foreach (var change in loose)
+        foreach (var (change, back) in await PickupHistory.ApplyAsync(ctx, props, loose, stoppable: true))
         {
-            if (ctx.Cancel.IsCancellationRequested) break;
-            if (await PickupHistory.Apply(props, change) is { } back)
-            {
-                purchase?.Spent(change.Item.Item, change.Item.Count);
-                inverse.Add(back);
-            }
+            purchase?.Spent(change.Item.Item, change.Item.Count);
+            inverse.Add(back);
         }
         long journal = PickupHistory.Record(ctx, props, applied.JournalId, inverse);
-        propNote += ContainerItems.Missed(ctx.Language, loose.Count - inverse.Count);
+        propNote += ContainerItems.Missed(ctx.Language, loose.Sum(c => (long)c.Item.Count) - inverse.Sum(c => (long)c.Item.Count));
         if (purchase is not null) propNote += await purchase.Settle();
         var resultData = new ShaperArgs()
             .Set(SiteArgs.ResultMode, 1)
@@ -411,6 +406,24 @@ internal static class SitePasteRunner
     {
         foreach (var (clipboard, prepared) in PreparedSites)
             if (prepared.Used < since) PreparedSites.Remove(clipboard);
+    }
+
+    // The building with this server's item numbers. Asked for at every preview, and answered with the same clipboard each time, by which
+    // PrepareAsync knows it again.
+    private sealed record Here(IReadOnlyList<ItemInfo> Types, bool Paid, string? Language, CellClipboard All, CellClipboard Standing, string Note);
+    private static readonly ConditionalWeakTable<CellClipboard, Here> HereNow = new();
+
+    private static async Task<Here> HereAsync(OperationContext ctx, IPropWorld props, CellClipboard source)
+    {
+        bool paid = MaterialCostGate.IsActive(ctx);
+        var types = props.ItemTypes;
+        if (HereNow.TryGetValue(source, out var known) && known.Types == types && known.Paid == paid && known.Language == ctx.Language) return known;
+        var resolved = await BlueprintItems.Translate(ctx, props, source.Props.ToArray());
+        var all = BlueprintItems.Replace(source, resolved.Props);
+        if (paid) all = all.MapProps(p => PasteItems.Furniture(props, p) is var priced && priced == p ? p : priced);
+        var here = new Here(types, paid, ctx.Language, all, all.WithoutProps(p => p.Pickup is not null), resolved.Note);
+        HereNow.AddOrUpdate(source, here);
+        return here;
     }
 
     private static async Task<Prepared> PrepareAsync(OperationContext ctx, CellClipboard clipboard, bool includeTerrain, bool includeProps,

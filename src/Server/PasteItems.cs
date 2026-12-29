@@ -40,6 +40,7 @@ internal sealed class PasteItems : IAsyncDisposable
         return p with { ItemId = id };
     }
 
+    /// <param name="blocks">What the blocks cost; their stock is checked here.</param>
     public static async Task<PasteItems> Plan(OperationContext ctx, IPropWorld world, IReadOnlyList<PropRecord> props,
         MaterialEvaluation blocks, CellBox box, bool allowOmissions = true)
     {
@@ -99,7 +100,9 @@ internal sealed class PasteItems : IAsyncDisposable
             int count = gearStock[id] = bill.gear.GetValueOrDefault(id)?.Count ?? 0;
             if (count < required) missing.Add(new(0, new(id), all[id].Name, required, count));
         }
-        if (!blocks.Ok || !omit && missing.Count > 0 || !stock.Ok && stock.Missing.Count == 0)
+        var free = stock.Missing.ToDictionary(m => m.Item.Value, m => m.Available);
+        bool enoughBlocks = blocks.Requirements.All(r => free.GetValueOrDefault(r.Item.Value, r.Required) >= r.Required);
+        if (!enoughBlocks || !omit && missing.Count > 0 || !stock.Ok && stock.Missing.Count == 0)
         {
             bill.Total = new(false, false, [.. all.Values], missing);
             return bill;

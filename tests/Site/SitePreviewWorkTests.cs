@@ -37,12 +37,16 @@ public sealed class SitePreviewWorkTests
         Assert.True(store.TrySet(store.Value!.WithPropBounds(null), store.Offset));
     }
 
-    [Fact]
-    public async Task Aiming_a_site_plans_off_the_tick_and_resolves_the_building_once()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Aiming_a_site_plans_off_the_tick_and_resolves_the_building_once(bool file)
     {
         using var tick = new TickThread();
         var f = new SiteFixture();
         await f.CopyCottageWithYardApron(includeChair: true);
+        // As a Blueprint from a file: its items are looked up in this server's list.
+        if (file) Assert.True(Store(f).TrySet(Store(f).Value!.MapProps(p => p with { OwnGuid = Guid.NewGuid() }), Store(f).Offset));
         Ground(f, 50, 50); Ground(f, 60, 60);
         var tasks = new PoolTasks();
         f.Services.Tasks = tasks;

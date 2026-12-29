@@ -474,7 +474,15 @@ internal sealed class PropsBackendFake : IPropWorld
     public EntityId? AttachedTo(EntityId entity) => Fresh.Contains(entity) ? null : Attached.GetValueOrDefault(entity);
     /// <summary>Objects placed a moment ago: the game hasn't found what they are <see cref="Attached"/> to.</summary>
     public readonly HashSet<EntityId> Fresh = [];
-    public bool Settling(EntityId entity) => Fresh.Contains(entity) && Live.ContainsKey(entity);
+    public bool Settling(EntityId entity)
+    {
+        if (!Falls || !Live.ContainsKey(entity)) return Fresh.Contains(entity) && Live.ContainsKey(entity);
+        Falls = false;
+        Live.Remove(entity);
+        return true;
+    }
+    /// <summary>The next object asked about finds nothing to stand on, and the game takes it away.</summary>
+    public bool Falls;
     /// <summary>What the game does in one tick: it looks at every object each 16th tick, attaches a fresh one, and takes one away whose
     /// carrier is gone. How many went.</summary>
     public int Look(long tick)

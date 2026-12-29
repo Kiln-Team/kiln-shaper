@@ -585,7 +585,6 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
                     new WorldPosition(prop.Position.X + delta.X, prop.Position.Y + delta.Y, prop.Position.Z + delta.Z) : prop.Position;
                 PropGeometry.Validate(target);
                 var rotation = Id == "prop-rotate" ? Quaternion.Normalize(turn * prop.Rotation) : prop.Rotation;
-
                 uint item = ContainerItems.OwnItem(prop.ItemId);
                 changes.Add(new(prop, Id == "prop-delete" ? null : template, target, rotation, item, Id != "prop-duplicate",
                     Id == "prop-duplicate" && (Props.IdentityState(prop.Entity) & PropIdentityState.LootChest) != 0, scale));
@@ -736,7 +735,6 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
         float scale = inPlace ? PropScales.Uniform(prop.Scale) is { } own && !PropScales.IsNormal(own) ? own : 1
             : PropScales.Keep(prop.Scale, Props.ScaleAvailable, ShaperLocale.In(language, "props.hands.stretched_put"),
                 ShaperLocale.In(language, "props.hands.resized"));
-
         uint item = ContainerItems.OwnItem(prop.ItemId);
         var change = new Change(prop, template, target, rotation, item, Remove: !copy && !inPlace,
             PlainChestCopy: copy && (Props.IdentityState(prop.Entity) & PropIdentityState.LootChest) != 0, Scale: scale) { InPlace = inPlace };

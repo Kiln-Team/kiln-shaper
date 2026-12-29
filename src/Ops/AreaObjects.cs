@@ -103,7 +103,6 @@ internal static class AreaObjects
                 selection.Contains(ctx.World.CellOf(p.Position)) || !Candidate(world, p) || world.Catalogue.IsReturnBeacon(p.Template)) continue;
             if (SelectionOverlap.ReachesInto(extent, selection, ctx.World)) left.Reaching++;
         }
-
         return inside;
     }
 

@@ -7,6 +7,7 @@ using KilnShaper.Ops;
 using KilnShaper.Props;
 using KilnShaper.Protocol;
 using KilnShaper.Server;
+using KilnShaper.Tests.Fakes;
 using KilnShaper.Tests.Site;
 using Xunit;
 
@@ -217,7 +218,7 @@ public sealed class DisplayItemsTests
         foreach (int at in new[] { 26, 28, 40 })
         {
             var damaged = bytes.ToArray();
-            Array.Fill(damaged, (byte)255, at, at == 26 ? 1 : 8);
+            Array.Fill(damaged, at == 26 ? (byte)5 : (byte)255, at, at == 26 ? 1 : 8);
             Assert.Throws<InvalidDataException>(() => BlueprintItems.Read(Convert.ToBase64String(damaged), [], System.Numerics.Vector3.One));
         }
     }
@@ -374,6 +375,54 @@ public sealed class DisplayItemsTests
         var held = props.Shelves.Holds(Assert.Single(Placed(props)));
         if (accepted) Assert.Equal(mine, Assert.Single(held));
         else Assert.Empty(held);
+    }
+
+    [Fact]
+    public async Task Paid_gear_is_the_piece_most_like_the_copied_one_and_never_a_worn_one()
+    {
+        var (f, props) = Setup(Sword); // level 28 with 2 upgrades, epic
+        var bank = Paying(f);
+        InventorySlot Piece(uint slot, int level, ItemRarity rarity) => new(new SlotId(slot), new(502), 1, new(1000 + slot), level, rarity,
+            InventoryCategory.Generic, 0, true, false, false, 0);
+        var (best, like, worse) = (Piece(1, 45, ItemRarity.Legendary), Piece(2, 30, ItemRarity.Epic), Piece(3, 30, ItemRarity.Common));
+        foreach (var piece in new[] { best, worse, like }) bank.Gear.Add((new(67), piece));
+        bank.ReceiveGear = (_, _) => true;
+        await Copy(f);
+        Assert.True((await f.Run("paste", "at=8,0,0")).Ok);
+        Assert.Equal([best, worse], bank.Gear.Select(g => g.Slot));
+        // One that can't go leaves it to the next.
+        int asked = 0;
+        bank.ReceiveGear = (_, _) => ++asked == 2;
+        bank.Backpack[new(200)] = 1;
+        var paste = await f.Run("paste", "at=16,0,0");
+        Assert.True(paste.Ok, paste.Text);
+        Assert.DoesNotContain("couldn't be placed", paste.Text);
+        Assert.Equal([worse], bank.Gear.Select(g => g.Slot));
+    }
+
+    [Fact]
+    public async Task A_survival_preview_reads_the_players_items_once()
+    {
+        var (f, _) = Setup(Potion, Food);
+        var bank = Paying(f);
+        await Copy(f);
+        int before = bank.StockChecks;
+        Assert.True((await f.RunFlags("paste", RequestFlags.Preview, "at=8,0,0")).Ok);
+        Assert.Equal(1, bank.StockChecks - before);
+    }
+
+    [Fact]
+    public async Task Paid_items_wait_until_the_new_chest_found_its_place_and_stay_when_it_finds_none()
+    {
+        var (f, props) = Setup(Potion, Food);
+        var bank = Paying(f);
+        await Copy(f);
+        props.Changing = () => props.Falls = true;
+        var paste = await f.Run("paste", "at=8,0,0");
+        Assert.Contains("6 items couldn't be placed.", paste.Text);
+        Assert.Empty(Placed(props));
+        Assert.Equal(1, bank.MagicChests[new(500)]);
+        Assert.Equal(5, bank.MagicChests[new(501)]);
     }
 
     [Fact]
@@ -629,6 +678,43 @@ public sealed class DisplayItemsTests
         await f.Run("undo");
         await f.Run("redo");
         Assert.Equal(original, Assert.Single(props.Pickups.Keys));
+    }
+
+    [Fact]
+    public async Task Many_items_go_into_many_chests_and_out_again_in_a_few_steps()
+    {
+        var (f, props) = Setup([.. Enumerable.Range(0, 24).Select(i => new StoredItem(i, 500, i + 1))]);
+        using var tick = new TickThread();
+        int answers = 0, waiting = 0, most = 0;
+        props.ItemTurn = async () =>
+        {
+            most = Math.Max(most, ++waiting);
+            answers++;
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+            waiting--;
+        };
+        await f.Select(0, 0, 0, 1, 1, 1);
+        var repeat = await tick.Run(() => f.Run("stack", "8", "east"));
+        Assert.True(repeat.Ok, repeat.Text);
+        Assert.All(Placed(props), id => Assert.Equal(24, props.Shelves.Count(id)));
+        Assert.Equal(8 * 24, answers);
+        Assert.InRange(most, 24, int.MaxValue);
+        most = 0;
+        Assert.True((await tick.Run(() => f.Run("undo"))).Ok);
+        Assert.All(Placed(props), id => Assert.Equal(0, props.Shelves.Count(id)));
+        Assert.InRange(most, 24, int.MaxValue);
+    }
+
+    [Fact]
+    public async Task A_loose_item_without_a_rarity_can_be_saved()
+    {
+        var (f, props) = Setup();
+        await props.PutPickup(new(500, 3, 0, 255), new(.4, .25, .4), System.Numerics.Quaternion.Identity);
+        await Copy(f);
+        var saved = await f.Run("schem", "save", "dropped", "clipboard=yes");
+        Assert.True(saved.Ok, saved.Text);
+        Assert.True((await f.Run("schem", "paste", "dropped", "at=8,0,0")).Ok);
+        Assert.Equal(2, props.Pickups.Values.Count(p => p == new LooseItem(500, 3, 0, 255)));
     }
 
     [Theory]

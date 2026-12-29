@@ -430,7 +430,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             var plan = w.Plan!;
             if (ctx.OnTop?.Refusal(plan) is { } inTheWay) return inTheWay;
             await using var purchase = w.Action is "paste" or "stack" && w.Placing.Count > 0 && MaterialCostGate.IsActive(ctx)
-                ? await PasteItems.Plan(ctx, Props, w.Placing, MaterialCostGate.Evaluate(ctx, await Costs(ctx, plan, w), w.Footprint), w.Footprint)
+                ? await PasteItems.Plan(ctx, Props, w.Placing, MaterialCostGate.Evaluate(ctx, await Costs(ctx, plan, w), w.Footprint, checkStock: false), w.Footprint)
                 : null;
             if (purchase is not null)
             {
@@ -596,20 +596,15 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         if (w.Loose.Count > 0 && !result.RollbackComplete && (result.Succeeded || result.Partial))
         {
             var inverse = new List<PickupHistory.Change>();
-            var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx), throwOnCancel: false);
-            foreach (var change in w.Loose)
+            foreach (var (change, back) in await PickupHistory.ApplyAsync(ctx, Props, w.Loose, stoppable: !whole))
             {
-                await pace.Step();
-                if (ctx.Cancel.IsCancellationRequested && !whole) break;
-                if (await PickupHistory.Apply(Props, change) is { } back)
-                {
-                    purchase?.Spent(change.Item.Item, change.Item.Count);
-                    inverse.Add(back);
-                }
+                purchase?.Spent(change.Item.Item, change.Item.Count);
+                inverse.Add(back);
             }
             result = result with { JournalId = PickupHistory.Record(ctx, Props, result.JournalId, inverse) };
             edit.Done += inverse.Count;
-            note += ContainerItems.Missed(ctx.Language, w.Loose.Count - inverse.Count);
+            // A cut has it in the copy, whoever picked it up meanwhile.
+            if (w.Action != "cut") note += ContainerItems.Missed(ctx.Language, w.Loose.Sum(c => (long)c.Item.Count) - inverse.Sum(c => (long)c.Item.Count));
         }
         string refundNote = await MaterialCostGate.RefundUnusedAsync(ctx, payment, result.RollbackComplete, result.CellsChanged, tracker?.Written);
         // review: objects placed before the cancel came count too, even with no cell written yet.

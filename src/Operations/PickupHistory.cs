@@ -58,20 +58,32 @@ internal sealed class PickupHistory
             : FilledMove.Find(ctx.State, info.JournalId) is { } move ? await move.ReverseAsync(ctx, redo)
             : redo ? await ctx.World.Redo(ctx.State.HistoryOwner) : await ctx.World.Undo(ctx.State.HistoryOwner);
         if (entry is null || step is null || step.JournalId != info.JournalId || entry.Redo != redo) return step;
-        var inverse = new List<Change>();
-        var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx), throwOnCancel: false);
-        foreach (var change in entry.Changes)
-        {
-            await pace.Step();
-            if (await Apply(entry.World, change) is { } back) inverse.Add(back);
-        }
+        var inverse = (await ApplyAsync(ctx, entry.World, entry.Changes, stoppable: false)).ConvertAll(c => c.Back);
         if (inverse.Count == 0) history!.entries.Remove(info.JournalId);
         else history!.entries[info.JournalId] = entry with { Redo = !redo, Changes = inverse };
         return inverse.Count == entry.Changes.Count ? step : step with { Complete = false };
     }
 
-    /// <summary>Only an item still lying where this edit put it can go into the inverse.</summary>
-    public static async Task<Change?> Apply(IPropWorld world, Change change)
+    /// <summary>Makes the changes, many a tick: those that could be made, each with its inverse.</summary>
+    /// <param name="stoppable">Whether a cancel stops it.</param>
+    public static async Task<List<(Change Change, Change Back)>> ApplyAsync(OperationContext ctx, IPropWorld world, IReadOnlyList<Change> changes, bool stoppable)
+    {
+        var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx), throwOnCancel: false);
+        List<Task<Change?>> started = [];
+        foreach (var change in changes)
+        {
+            await pace.Step();
+            if (stoppable && ctx.Cancel.IsCancellationRequested) break;
+            started.Add(Apply(world, change));
+        }
+        List<(Change, Change)> done = [];
+        for (int i = 0; i < started.Count; i++)
+            if (await started[i] is { } back) done.Add((changes[i], back));
+        return done;
+    }
+
+    // Only an item still lying where this edit put it can go into the inverse.
+    private static async Task<Change?> Apply(IPropWorld world, Change change)
     {
         Place? back = null;
         if (change.Remove is { } old)

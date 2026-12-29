@@ -121,19 +121,22 @@ public sealed class CellClipboard
             : new(Bounds, cells, included, [.. kept.Select(i => props[i])], mirrored, site, propBounds is { } bounds ? [.. kept.Select(i => bounds[i])] : null);
     }
 
-    /// <summary>Map or omit objects, keeping their bounds aligned and sharing the cells.</summary>
+    /// <summary>Map or omit objects, keeping their bounds aligned and sharing the cells. This one when nothing changes.</summary>
     public CellClipboard MapProps(Func<PropRecord, PropRecord?> map)
     {
         var kept = new List<PropRecord>(props.Length);
         List<SitePropBounds>? boxes = propBounds is null ? null : [];
+        bool changed = false;
         for (int i = 0; i < props.Length; i++)
-            if (map(props[i]) is { } p)
-            {
-                ValidateProp(p);
-                kept.Add(p);
-                boxes?.Add(propBounds![i]);
-            }
-        return new(Bounds, cells, included, kept.ToArray(), mirrored, site, boxes?.ToArray());
+        {
+            var p = map(props[i]);
+            changed |= !ReferenceEquals(p, props[i]);
+            if (p is null) continue;
+            ValidateProp(p);
+            kept.Add(p);
+            boxes?.Add(propBounds![i]);
+        }
+        return !changed ? this : new(Bounds, cells, included, kept.ToArray(), mirrored, site, boxes?.ToArray());
     }
 
     /// <summary>Returns a copy with the validated site-fit instructions attached (or cleared when null).</summary>
