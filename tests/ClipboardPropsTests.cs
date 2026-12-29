@@ -83,6 +83,35 @@ public sealed class ClipboardPropsTests
         Assert.Empty(((ClipboardStore)f.Pipe.StateOf(ClipboardFixture.Player).Clipboard!).Value!.Props.ToArray());
     }
 
+    // A tower came without its furniture and the answer was only "0 objects": the switch was off and out of sight.
+    [Fact]
+    public async Task A_paste_with_its_objects_switched_off_says_how_many_it_leaves_out()
+    {
+        var props = new PropsBackendFake();
+        var f = WithProps(props);
+        await f.Select(0, 0, 0, 1, 1, 1);
+        f.World.Cells[new(0, 0, 0)] = Voxel.Of(5);
+        props.Live[new(31)] = PropsFixture.Chair(new(31), new(.25, .25, .25));
+        Assert.True((await f.Run("copy")).Ok);
+        const string one = "Its 1 object is left out: \"Bring its objects along\" is off.";
+        var preview = await f.RunFlags("paste", RequestFlags.Preview, "at=8,0,0", "props=0");
+        Assert.EndsWith(one, preview.Text);
+        var result = await f.Run("paste", "at=8,0,0", "props=0");
+        Assert.True(result.Ok, result.Text);
+        Assert.EndsWith("0 objects. " + one, result.Text);
+        Assert.Empty(props.Placements);
+
+        props.Live[new(32)] = PropsFixture.Chair(new(32), new(.75, .25, .25));
+        Assert.True((await f.Run("copy")).Ok);
+        Assert.Contains("Its 2 objects are left out", (await f.Run("paste", "at=16,0,0", "props=0")).Text);
+        Assert.DoesNotContain("left out", (await f.Run("paste", "at=24,0,0")).Text);
+        Assert.Equal(2, props.Placements.Count);
+
+        // a copy without objects has nothing to say
+        Assert.True((await f.Run("copy", "props=no")).Ok);
+        Assert.DoesNotContain("left out", (await f.Run("paste", "at=32,0,0", "props=0")).Text);
+    }
+
     [Fact]
     public async Task Cut_and_move_leave_identity_bound_objects_in_place_and_refuse_temporary_props()
     {

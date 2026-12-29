@@ -177,6 +177,12 @@ public sealed class ScreenPicturesTests
                 s.Do(p => { p.SetSiteFit(true); p.SetLineUpPieces(true); p.PickHold(KilnShaper.Preview.HoldBy.Middle); });
                 s.Set("blueprintSaveOpen", true); s.ChooseSpot(ScreenStage.House0);
             }),
+            ("13zj-paste-save-objects-off", true, s =>
+            {
+                s.SaveBlueprints(); s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Calm(); s.Open("copy"); s.Tile("copy", "copy.paste");
+                s.Set("includeProps", false); s.Set("blueprintSaveOpen", true);
+            }),
+            ("15l-blueprints-objects-off", true, s => { s.SaveBlueprints(); s.ModeOn(); s.Calm(); s.Open("blueprints"); s.Set("includeProps", false); }),
             ("13z-held-by-side", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Pick("copy", "copy.paste"); s.LookFrom(new(-4.5f, 27, 5), new(1.5f, 20.5f, 13), new(1.25, 20, 12.75)); }),
             ("13za-held-by-middle", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Pick("copy", "copy.paste"); s.Do(p => p.PickHold(KilnShaper.Preview.HoldBy.Middle)); s.LookFrom(new(-4.5f, 27, 5), new(1.5f, 20.5f, 13), new(1.25, 20, 12.75)); }),
             ("13zb-held-by-corner", true, s => { s.ModeOn(); s.MarkArea(); s.House(); s.Copy(); s.Run(300); s.ClearArea(); s.Calm(); s.Pick("copy", "copy.paste"); s.Do(p => p.PickHold(KilnShaper.Preview.HoldBy.Corner)); s.LookFrom(new(-4.5f, 27, 5), new(1.5f, 20.5f, 13), new(1.25, 20, 12.75)); }),

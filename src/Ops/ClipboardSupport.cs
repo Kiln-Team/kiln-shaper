@@ -129,6 +129,16 @@ internal static class ClipboardArgs
         note = wanted && !ctx.Grant.Props ? " " + ShaperLocale.In(ctx.Language, "ops.objects.no_props_place") : "";
         return wanted && ctx.Grant.Props;
     }
+    /// <summary>What a paste says when the source has objects and the request leaves them out by its own switch (nothing where the
+    /// player may place none: <see cref="Props"/>'s note says that). A tower came without its furniture and the answer was only
+    /// "0 objects"; the switch was off and out of sight.</summary>
+    public static string LeftOff(OperationContext ctx, int objects)
+    {
+        if (objects <= 0 || AreaObjects.Wanted(ctx)) return "";
+        string label = ShaperLocale.In(ctx.Language, "panel.copy.bring_props");
+        return " " + (objects == 1 ? ShaperLocale.In(ctx.Language, "ops.clipboard.left_off_one", objects, label)
+            : ShaperLocale.In(ctx.Language, "ops.clipboard.left_off_other", objects, label));
+    }
     /// <summary>Whether terrain cells are kept when saving a blueprint: <c>terrain=yes</c> by default, false for
     /// <c>terrain=no</c> or an unconsumed <c>noterrain</c> word (never treating the blueprint's own name as a flag).</summary>
     public static bool Terrain(ShaperArgs args) =>

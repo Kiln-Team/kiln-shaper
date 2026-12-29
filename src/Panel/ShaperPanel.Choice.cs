@@ -171,6 +171,7 @@ public sealed partial class ShaperPanel
             Palette.Escape(); flyoutOpen = moreVariants = siteSupportSlot = false;
             if (job != j) { job = j; moreOpen = false; blueprintConfirm = null; }
             if (j.Id != "blueprints") blueprintProtected = false;
+            blueprintObjectsRow = false;
             OpenPanel();
             switch (j.Id)
             {

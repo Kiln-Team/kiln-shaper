@@ -161,6 +161,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             offset = pending.Offset;
             size = pending.Bounds;
             sourceProps = includeProps ? pending.Props : [];
+            note += ClipboardArgs.LeftOff(ctx, pending.Props.Length);
             var cells = pending.Cells;
             deferred = includeProps ? cells : () => cells().WithoutProps();
             var at = ClipboardArgs.Target(ctx, offset);
@@ -171,6 +172,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         {
             clipboard = Source(ctx);
             offset = SourceOffset(ctx);
+            if (action == "paste") note += ClipboardArgs.LeftOff(ctx, clipboard.Props.Length);
             if (!includeProps) clipboard = clipboard.WithoutProps();
             size = clipboard.Bounds;
             sourceProps = clipboard.Props.ToArray();

@@ -354,6 +354,27 @@ public sealed class AnywayTests
         Assert.Equal("paste", r.Last.Op);
     }
 
+    // The Paste card's "Bring its objects along" counts for a blueprint too, and its card didn't show it.
+    [Fact]
+    public void Objects_switched_off_show_on_the_blueprints_card_and_go_back_on_for_the_one_in_hand()
+    {
+        using var r = new Rig(card: "blueprints");
+        HoldBlueprint(r);
+        Assert.False(r.Panel.BlueprintShowsObjects);
+        Click(r);
+        Assert.Equal("1", r.Last.Args.Get("props"));
+        r.Panel.SetBlueprintObjects(false); r.Panel.Tick();
+        Click(r);
+        Assert.Equal("0", r.Last.Args.Get("props"));
+        Assert.True(r.Panel.BlueprintShowsObjects);
+        r.Panel.SetBlueprintObjects(true); r.Panel.Tick();
+        Assert.True(r.Panel.BlueprintShowsObjects); // it doesn't jump away under the pointer
+        Click(r);
+        Assert.Equal("1", r.Last.Args.Get("props"));
+        Assert.True(r.Panel.OpenJob("blueprints"));
+        Assert.False(r.Panel.BlueprintShowsObjects);
+    }
+
     [Fact]
     public void A_stopped_blueprint_gets_the_switch_on_its_own_card_and_stays_where_it_was_set_down()
     {

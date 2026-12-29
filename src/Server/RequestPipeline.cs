@@ -596,6 +596,8 @@ public sealed class RequestPipeline
                 retiring.Remove(caller.Player.Value);
             }
         }
+        // What a copy, paste or Blueprint did with its cells and objects, as the player was told: a report has the log, not the card.
+        if (op is Ops.ClipboardOperation && !ctx.PreviewOnly) Services.Log($"Shaper {op.Id} from {caller.Name}: {outcome.Text}");
         // The panel's own list shows a new change at once, under the name History gives it.
         if (outcome.JournalId != 0 && (op.Traits & OperationTraits.Brush) == 0 && outcome.Data is not { Count: >= ShaperProtocol.MaxArgs })
             outcome = outcome with { Data = (outcome.Data ?? new ShaperArgs()).Set(HistoryLabels.NameKey, op.NameFor(ctx.Request, ctx.Language)) };

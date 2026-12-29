@@ -1225,9 +1225,15 @@ public sealed partial class ShaperPanel
 
         DrawBlueprintSearch(ui, k);
         if (rows == BlueprintRows.Code) DrawBlueprintCode(ui, k, actions);
+        bool objects = BlueprintShowsObjects;
+        if (objects)
+        {
+            bool bring = includeProps;
+            if (CardRows.Switch(ui, k, ChipLabel(ShaperLocale.Get("panel.copy.bring_props"), "blueprints.objects"), ref bring)) SetBlueprintObjects(bring);
+        }
         if (!BlueprintOffersProtected) return;
         bool on = BlueprintIncludesProtected;
-        if (CardRows.Switch(ui, k, ChipLabel(ShaperLocale.Get("panel.options.include_protected"), "blueprints.protected"), ref on)) SetBlueprintProtected(on);
+        if (CardRows.Switch(ui, k, ChipLabel(ShaperLocale.Get("panel.options.include_protected"), "blueprints.protected"), ref on, beside: objects)) SetBlueprintProtected(on);
         if (ui.LastItem.Hovered) Hint(ShaperLocale.Get("panel.options.include_protected_once"));
     }
 
@@ -1296,6 +1302,23 @@ public sealed partial class ShaperPanel
         : blueprints.Tab == BlueprintTab.ThisServer ? ShaperLocale.Get("panel.blueprints.server_empty")
         : blueprints.Tab == BlueprintTab.Gallery ? ShaperLocale.Get("panel.blueprints.crucible_empty")
         : ShaperLocale.Get("panel.blueprints.empty");
+
+    private bool blueprintObjectsRow; // the objects were off on this card: the switch stays until the card is opened again
+
+    /// <summary>Whether this card shows "Bring its objects along": only once it is off. It is the Paste card's switch, and a
+    /// Blueprint is placed by it too: off and out of sight, a Blueprint came without its objects and nothing told why.</summary>
+    internal bool BlueprintShowsObjects { get { lock (gate) return blueprintObjectsRow |= !includeProps; } }
+
+    internal void SetBlueprintObjects(bool bring)
+    {
+        lock (gate)
+        {
+            if (includeProps == bring) return;
+            includeProps = bring;
+            // the blueprint in hand was armed with the other choice
+            if (job?.Id == "blueprints" && armedTool is PanelTool && placedName is { } name) HoldPlace(name, close: false);
+        }
+    }
 
     /// <summary>"Fit it to the ground" beside Place it: for the next blueprint placed, and for the one already in hand.</summary>
     internal void SetBlueprintFit(bool fit)

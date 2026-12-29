@@ -62,6 +62,8 @@ public sealed partial class ShaperPanel
         // The save form needs the space normally taken by the landing and turn controls.
         if (blueprintSaveOpen && ActiveSchematicActions is { CanSave: true })
         {
+            // The one switch the next paste goes by that the save form has a look-alike of ("Include objects").
+            OptionSwitch(ui, "copy.objects", ShaperLocale.Get("panel.copy.bring_props"), ref includeProps);
             DrawCopyActions(ui, k, back: null);
             return;
         }
