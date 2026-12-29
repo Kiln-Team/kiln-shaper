@@ -201,7 +201,7 @@ public sealed class ToolsMaterialNamesTests : IDisposable
         Assert.Contains("confirm", Complete(kiln, ada, "//excavate all props=no c"));
         Assert.Contains("confirm", Complete(kiln, ada, "//cut "));
         Assert.Contains("props=no", Complete(kiln, ada, "//copy p"));
-        Assert.Contains("confirm", Complete(kiln, ada, "//move 2 east c"));
+        Assert.DoesNotContain("confirm", Complete(kiln, ada, "//move 2 east c")); // takes full containers along; still understood below
         foreach (var line in new[] { "//set air props=no", "//set air confirm", "//excavate", "//excavate all confirm", "//cut confirm", "//copy noprops", "//move 2 east confirm" })
         {
             var r = kiln.RunCommand(ada, line);

@@ -72,6 +72,7 @@ public sealed class LongWorkTests : IDisposable
         ["shaper.clipboard"] = (t => t.Paste(), Volume, 4),
         ["shaper.turn"] = (t => t.Paste(), Volume, 1),
         ["shaper.costs"] = (t => t.Paste(), Volume, 1),
+        ["shaper.move.losses"] = (t => t.MoveFull(), Volume, 1),
         ["shaper.objects.standing"] = (t => t.Objects(), 3000, 15),
         ["shaper.schem.save"] = (t => t.Blueprint(), Volume, 4),
         ["shaper.decode"] = (t => t.Blueprint(), Volume, 1),
@@ -323,6 +324,15 @@ public sealed class LongWorkTests : IDisposable
         await Ok(f.Run("copy"));
         await Ok(f.Run("rotate", "90"));
         await Ok(f.Run("paste", "at=60,0,0"));
+    }
+
+    private async Task MoveFull()
+    {
+        var (f, _) = DisplayItemsTests.House(); // with full containers a move clears its old place last
+        f.Services.Tasks = tasks;
+        Put(f.World.Cells, new(0, 0, 0, X, Y, Z), Voxel.Of(Dirt));
+        await f.Select(0, 0, 0, X - 1, Y - 1, Z - 1);
+        await Ok(f.Run("move", "60", "east"));
     }
 
     private async Task Objects()

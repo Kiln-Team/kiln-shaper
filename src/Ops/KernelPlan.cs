@@ -173,7 +173,7 @@ public sealed class KernelPlan : IDisposable
         int x1 = Math.Min(area.End.X, b.End.X), y1 = Math.Min(area.End.Y, b.End.Y), z1 = Math.Min(area.End.Z, b.End.Z);
         if (Count == 0 || x0 >= x1 || y0 >= y1 || z0 >= z1) return Empty;
         var box = new CellBox(x0, y0, z0, x1 - x0, y1 - y0, z1 - z0);
-        var losses = new KernelPlan(box, new ulong[box.Count], false);
+        var losses = new KernelPlan(box, new ulong[box.Count], false); // before anything is taken: without memory it is tried again
         int passed = 0;
         long to = 0;
         for (int z = z0; z < z1; z++)

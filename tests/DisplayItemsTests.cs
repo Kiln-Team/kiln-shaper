@@ -735,7 +735,7 @@ public sealed class DisplayItemsTests
     }
 
     // A chest with items on a coaster on a floor of blocks, moved six cells to the east, with a history that has the objects too.
-    private static (ClipboardFixture F, PropsBackendFake Props) House()
+    internal static (ClipboardFixture F, PropsBackendFake Props) House()
     {
         var (f, props) = Setup(Potion);
         f.World.CellHistory!.Props = props;
