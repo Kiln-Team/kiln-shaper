@@ -81,6 +81,15 @@ public sealed class CellClipboard
     /// <summary>The same cells without props, sharing this clipboard's (immutable) cell arrays instead of copying them.</summary>
     public CellClipboard WithoutProps() => props.Length == 0 && propBounds is null ? this : new(Bounds, cells, included, [], false, site, null);
 
+    /// <summary>This clipboard without the props <paramref name="leaveOut"/> names (itself when there are none), sharing its cell arrays.</summary>
+    public CellClipboard WithoutProps(Func<PropRecord, bool> leaveOut)
+    {
+        ArgumentNullException.ThrowIfNull(leaveOut);
+        int[] kept = [.. Enumerable.Range(0, props.Length).Where(i => !leaveOut(props[i]))];
+        return kept.Length == props.Length ? this
+            : new(Bounds, cells, included, [.. kept.Select(i => props[i])], mirrored, site, propBounds is { } bounds ? [.. kept.Select(i => bounds[i])] : null);
+    }
+
     /// <summary>Returns a copy with the validated site-fit instructions attached (or cleared when null).</summary>
     public CellClipboard WithSite(ClipboardSite? site)
     {

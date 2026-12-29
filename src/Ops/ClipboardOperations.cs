@@ -160,10 +160,12 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             // perf-mod: a blueprint's size, props and offset now; its cells are made off the tick when the request runs.
             offset = pending.Offset;
             size = pending.Bounds;
-            sourceProps = includeProps ? pending.Props : [];
+            sourceProps = includeProps ? [.. pending.Props.Where(p => !Props.Catalogue.IsReturnBeacon(p.Template))] : [];
             note += ClipboardArgs.LeftOff(ctx, pending.Props.Length);
+            if (includeProps) note += AreaObjects.BeaconsLeftOut(ctx.Language, pending.Props.Length - sourceProps.Length);
             var cells = pending.Cells;
-            deferred = includeProps ? cells : () => cells().WithoutProps();
+            var catalogue = Props.Catalogue;
+            deferred = () => includeProps ? cells().WithoutProps(p => catalogue.IsReturnBeacon(p.Template)) : cells().WithoutProps();
             var at = ClipboardArgs.Target(ctx, offset);
             readBox = new CellBox(at.X, at.Y, at.Z, size.SizeX, size.SizeY, size.SizeZ);
             step = at.ToCore();
@@ -174,6 +176,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             offset = SourceOffset(ctx);
             if (action == "paste") note += ClipboardArgs.LeftOff(ctx, clipboard.Props.Length);
             if (!includeProps) clipboard = clipboard.WithoutProps();
+            else if (action == "paste") clipboard = ClipboardArgs.WithoutBeacons(ctx, Props, clipboard, ref note);
             size = clipboard.Bounds;
             sourceProps = clipboard.Props.ToArray();
             if (action == "rotate")

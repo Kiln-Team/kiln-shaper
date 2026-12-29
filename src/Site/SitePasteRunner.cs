@@ -133,6 +133,7 @@ internal static class SitePasteRunner
         }
 
         bool includeProps = ClipboardArgs.Props(ctx, out string propNote);
+        if (includeProps) clipboard = ClipboardArgs.WithoutBeacons(ctx, props, clipboard, ref propNote);
         bool includeTerrain = ClipboardArgs.Terrain(ctx.Args);
         int turns = SiteArgs.ParseRotationTurns(ctx.Args);
         var effectiveOffset = turns != 0 ? ClipboardArgs.Turned(offset, clipboard.Bounds, turns * 90) : offset;

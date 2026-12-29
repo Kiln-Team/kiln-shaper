@@ -2898,6 +2898,11 @@
       "guarded_kept_other": "{0:N0} Flame Altars or protected objects were left in place.",
       "guarded_left_out_one": "{0:N0} Flame Altar or protected object was left out.",
       "guarded_left_out_other": "{0:N0} Flame Altars or protected objects were left out.",
+      // the game's Return Beacon: only the one in its place works
+      "beacon_kept_one": "{0:N0} Return Beacon stayed where it is: it wouldn't work anywhere else.",
+      "beacon_kept_other": "{0:N0} Return Beacons stayed where they are: they wouldn't work anywhere else.",
+      "beacon_left_out_one": "{0:N0} Return Beacon was left out: a copy of it wouldn't work.",
+      "beacon_left_out_other": "{0:N0} Return Beacons were left out: copies of them wouldn't work.",
       "no_props_change": "Objects stayed where they are: you can't change objects here.",
       "no_props_place": "Objects were left out: you can't place objects here.",
       "temporary_keeps": "Objects stayed where they are: a temporary edit doesn't remove them.",

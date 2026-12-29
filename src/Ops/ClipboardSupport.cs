@@ -129,6 +129,14 @@ internal static class ClipboardArgs
         note = wanted && !ctx.Grant.Props ? " " + ShaperLocale.In(ctx.Language, "ops.objects.no_props_place") : "";
         return wanted && ctx.Grant.Props;
     }
+    /// <summary>A Blueprint's Return Beacons stay out of a paste too (one saved by an earlier Shaper can hold them), and
+    /// <paramref name="note"/> says so.</summary>
+    public static CellClipboard WithoutBeacons(OperationContext ctx, IPropWorld props, CellClipboard clipboard, ref string note)
+    {
+        var placed = clipboard.WithoutProps(p => props.Catalogue.IsReturnBeacon(p.Template));
+        note += AreaObjects.BeaconsLeftOut(ctx.Language, clipboard.Props.Length - placed.Props.Length);
+        return placed;
+    }
     /// <summary>What a paste says when the source has objects and the request leaves them out by its own switch (nothing where the
     /// player may place none: <see cref="Props"/>'s note says that). A tower came without its furniture and the answer was only
     /// "0 objects"; the switch was off and out of sight.</summary>

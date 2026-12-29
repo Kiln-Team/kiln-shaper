@@ -340,7 +340,7 @@ internal sealed class SitePropsBackendFake : IPropWorld, ISitePropBoundsProvider
     public static readonly Guid ChestGuid = Guid.Parse("11111111-2222-3333-4444-555555555552");
     public static readonly Guid LootChestGuid = Guid.Parse("11111111-2222-3333-4444-555555555553");
 
-    public PropCatalogue Catalogue { get; } = new(
+    public PropCatalogue Catalogue { get; set; } = new(
     [
         new PropTemplate(ChairGuid, "Prop_Chair", "Wooden Chair", "Furniture", 101),
         new PropTemplate(ChestGuid, "Prop_StorageChest", "Storage Chest", "Storage", 102),

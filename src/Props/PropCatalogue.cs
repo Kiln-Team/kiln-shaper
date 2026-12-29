@@ -131,6 +131,11 @@ public sealed class PropCatalogue(IEnumerable<PropTemplate> templates, Func<IRea
     public bool IsBlocked(Guid id) =>
         !LivingTemplates.Contains(id) && ObjectTemplate(id) is { } t && !IsAnimalPlacementTemplate(t.Name) && Unsafe(t, exclusions());
 
+    /// <summary>Whether <paramref name="id"/> is a Return Beacon, the game's own place to return to. A copy of one only looks like it,
+    /// and no item places it, so the game lets nobody take the copy down again: a copy leaves it out and a cut or move leaves it where
+    /// it is. Removing takes it like any other object, for the copies that stand already.</summary>
+    public bool IsReturnBeacon(Guid id) => ObjectTemplate(id)?.Name.StartsWith("Prop_OpenWorld_SavePoint", StringComparison.OrdinalIgnoreCase) == true;
+
     private PropTemplate? ObjectTemplate(Guid id)
     {
         var map = objects;
