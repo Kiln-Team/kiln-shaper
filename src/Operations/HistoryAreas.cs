@@ -60,7 +60,7 @@ internal sealed class HistoryAreas
             areas.Settle(state, world);
             areas.stroke = id;
         }
-        if (footprint.Box is { IsEmpty: false }) areas.Add(new Part(footprint with { Takes = null }, traits, includeProtected));
+        if (footprint.Box is { IsEmpty: false }) areas.Add(new Part(footprint with { Takes = null, HandlesContents = null }, traits, includeProtected));
     }
 
     /// <summary>For an edit that only knows its area once it is planned (its footprint had no box): call it right before the
@@ -72,7 +72,7 @@ internal sealed class HistoryAreas
     /// kind.</summary>
     public static void Note(OperationContext ctx, OperationFootprint footprint, OperationTraits traits)
     {
-        if (footprint.Box is { IsEmpty: false }) Of(ctx.State).Add(new Part(footprint with { Takes = null, StoodThen = ctx.StoodOnTop }, traits, ctx.Edit.IncludeProtected));
+        if (footprint.Box is { IsEmpty: false }) Of(ctx.State).Add(new Part(footprint with { Takes = null, HandlesContents = null, StoodThen = ctx.StoodOnTop }, traits, ctx.Edit.IncludeProtected));
     }
 
     /// <summary>The edit is about to write: it tells these everything it writes. One that never asks may have changed anything on top of
@@ -112,6 +112,7 @@ internal sealed class HistoryAreas
         if (!byEntry.TryGetValue(journalId, out var parts) || parts.Length == 0) return null;
         if (!ctx.Grant.Props && parts.Any(p => (p.Traits & OperationTraits.Props) != 0))
             return OperationOutcome.Refused(RefusalCode.NoProps, ShaperLocale.In(ctx.Language, "errors.no_props"));
+        var handles = redo ? null : Props.ContainerItems.ForUndo(ctx, journalId);
         var left = new Stack<(int From, int To)>([(0, parts.Length)]);
         while (left.TryPop(out var range) && !ctx.Cancel.IsCancellationRequested)
         {
@@ -119,7 +120,7 @@ internal sealed class HistoryAreas
             var (from, to) = range;
             bool one = to - from == 1;
             var part = one ? parts[from] : Around(parts.AsSpan(from, to - from));
-            var refusal = part is null ? null : Check(ctx, part, redo);
+            var refusal = part is null ? null : Check(ctx, part, redo, handles);
             if (part is not null && refusal is null) continue;
             if (one) return refusal;
             int middle = from + (to - from) / 2;
@@ -145,8 +146,8 @@ internal sealed class HistoryAreas
     private static RequestFlags Flags(OperationContext ctx, Part part) =>
         ctx.Request.Flags | (part.IncludedProtected ? RequestFlags.IncludeProtected : RequestFlags.None);
 
-    private static OperationOutcome? Check(OperationContext ctx, Part part, bool redo) =>
-        ctx.AreaCheck?.Invoke(part.Footprint with { Takes = part.Top.Quiet ? OnTop.Never : under => part.Top.Loses(under, redo) }, part.Traits, Flags(ctx, part));
+    private static OperationOutcome? Check(OperationContext ctx, Part part, bool redo, Func<PlacedProp, bool>? handles) =>
+        ctx.AreaCheck?.Invoke(part.Footprint with { HandlesContents = handles, Takes = part.Top.Quiet ? OnTop.Never : under => part.Top.Loses(under, redo) }, part.Traits, Flags(ctx, part));
 
     // One box around several dabs, checked as strictly as the strictest of them. Null: too far apart for one box.
     private static Part? Around(ReadOnlySpan<Part> parts)

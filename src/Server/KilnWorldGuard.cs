@@ -92,23 +92,23 @@ internal sealed class KilnWorldGuard(IGuardSource? source = null) : IWorldGuard
             };
         }
         var area = new WorldAabb(kiln.CornerOf(box.Min), kiln.CornerOf(box.End));
-        var inside = new List<(PlacedProp Prop, string Name)>();
-        var beside = new List<(PlacedProp Prop, string Name)>();
+        var inside = new List<(PlacedProp Prop, string Name, bool Holds)>();
+        var beside = new List<(PlacedProp Prop, string Name, bool Holds)>();
         foreach (var p in props)
         {
             // Bodies the caller measured already say what meets the box.
             bool within = !around || area.Intersects(new(p.Position, p.Position));
             if (!within && !MayReach(p, area)) continue;
-            if (Named(p, altars.Contains(p.Entity.Value), kiln.Contents, familyOf, language) is { } name) (within ? inside : beside).Add((p, name));
+            if (Named(p, altars.Contains(p.Entity.Value), kiln.Contents, familyOf, language, out bool holds) is { } name) (within ? inside : beside).Add((p, name, holds));
         }
         if (inside.Count + beside.Count == 0) return [];
         if (around) bodies = Measured([.. inside.Select(o => o.Prop), .. beside.Select(o => o.Prop)]);
         // A body that only touches the box's far faces isn't in it.
         var meets = new WorldAabb(area.Min, new(area.Max.X - KilnGuardSource.Hair, area.Max.Y - KilnGuardSource.Hair, area.Max.Z - KilnGuardSource.Hair));
         var result = new List<GuardedObject>(inside.Count);
-        foreach (var (p, name) in inside) result.Add(new(p.Entity, name, p.Position) { Extent = bodies?.GetValueOrDefault(p.Entity.Value), Prop = p });
-        foreach (var (p, name) in beside)
-            if (bodies?.GetValueOrDefault(p.Entity.Value) is { } body && body.Intersects(meets)) result.Add(new(p.Entity, name, p.Position) { Extent = body, Prop = p });
+        foreach (var (p, name, holds) in inside) result.Add(new(p.Entity, name, p.Position) { Extent = bodies?.GetValueOrDefault(p.Entity.Value), Prop = p, HoldsItems = holds });
+        foreach (var (p, name, holds) in beside)
+            if (bodies?.GetValueOrDefault(p.Entity.Value) is { } body && body.Intersects(meets)) result.Add(new(p.Entity, name, p.Position) { Extent = body, Prop = p, HoldsItems = holds });
         return result;
     }
 
@@ -205,14 +205,19 @@ internal sealed class KilnWorldGuard(IGuardSource? source = null) : IWorldGuard
     /// that holds items are protected, animals and villagers aren't objects. A container whose items can't be read counts as
     /// protected.</summary>
     internal static string? Named(PlacedProp p, bool baseAltar, Func<EntityId, InventoryContents?> read, Func<Guid, string>? familyOf,
-        string? language)
+        string? language) => Named(p, baseAltar, read, familyOf, language, out _);
+
+    private static string? Named(PlacedProp p, bool baseAltar, Func<EntityId, InventoryContents?> read, Func<Guid, string>? familyOf,
+        string? language, out bool holds)
     {
+        holds = false;
         if (baseAltar) return ShaperLocale.In(language, "errors.protected.flame_altar");
         if (IsLivingProp(p, familyOf)) return null;
         if (p.TemplateName.Contains("Altar", StringComparison.OrdinalIgnoreCase)) return ShaperLocale.In(language, "errors.protected.flame_altar");
         try
         {
-            return read(p.Entity) is { IsPlayer: false, IsNpc: false, UsedSlots: > 0 }
+            holds = read(p.Entity) is { IsPlayer: false, IsNpc: false, UsedSlots: > 0 };
+            return holds
                 ? ShaperLocale.In(language, "errors.protected.chest_with_items", p.DisplayName) : null;
         }
         catch (Exception e) when (e is KilnUnavailableException or NotSupportedException) // Kiln.Items is off, or can't read this world

@@ -46,6 +46,9 @@ public readonly record struct OperationFootprint(CellBox? Box, long Cells)
     /// set checks only those entities. Unknown protected objects always refuse the edit unless the admin opts in.</summary>
     public IReadOnlySet<EntityId>? ProtectedTargets { get; init; }
 
+    /// <summary>Selected inventories whose contents are handled by the edit itself. Never applies to altars or unreadable inventory.</summary>
+    internal Func<PlacedProp, bool>? HandlesContents { get; init; }
+
     /// <summary>protect-scope: the cells this edit really reaches when they are fewer than <see cref="Box"/>'s (a curve,
     /// sphere, cylinder or outline fills only part of its box). Null: every cell of the box. The pipeline then counts a base
     /// or a protected object only when these cells reach it, and "own bases only" needs every one of them covered.</summary>

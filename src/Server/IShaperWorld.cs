@@ -359,6 +359,7 @@ public sealed record GuardedObject(EntityId Entity, string Name, WorldPosition P
     /// <summary>The object as Kiln told of it, or null when nobody said.</summary>
     public PlacedProp? Prop { get; init; }
 
+    internal bool HoldsItems { get; init; }
     internal StandingObject Standing => new(Entity, Position, Prop?.Template, Prop?.Rotation, Prop?.Scale);
 }
 

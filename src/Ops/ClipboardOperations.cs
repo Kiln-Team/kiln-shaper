@@ -118,6 +118,8 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             var footprint = new OperationFootprint(prepared.Footprint, prepared.ReadBox.Count)
             {
                 Takes = OnTop.OncePlanned,
+                HandlesContents = prepared.Action == "move" || prepared.Action == "cut" && AreaObjects.Confirmed(ctx)
+                    ? prepared.Originals.ToHashSet().Contains : null,
                 Scope = prepared.Places is { } places ? new FootprintScope(places, 1) : null,
             };
             // Copying a build and saving it as a Blueprint keep to the bases an edit there keeps to (a base's owner decides who

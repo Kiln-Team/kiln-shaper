@@ -292,6 +292,23 @@ public sealed class DisplayItemsTests
         Assert.Equal(before, props.Shelves.Holds(made)); // nothing of it goes: not the player's item, and not the others
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_world_guard_recognizes_only_the_unchanged_contents_of_the_paste(bool swap)
+    {
+        var (f, props) = Setup();
+        await Copy(f);
+        Assert.True((await f.Run("paste", "at=8,0,0")).Ok);
+        var id = Assert.Single(Placed(props));
+        var made = props.Live[id];
+        f.Guard.Protected.Add((new(8, 0, 0, 2, 2, 2), new(id, "Coaster", made.Position) { Prop = made, HoldsItems = true }));
+        if (swap) props.Shelves.Swap(id, 0, new(0, 777, 1));
+        var undo = await f.Run("undo");
+        Assert.Equal(!swap, undo.Ok);
+        Assert.Equal(swap, props.Shelves.Holds(id).Any());
+    }
+
     [Fact]
     public async Task Undo_after_a_player_took_an_item_takes_the_rest()
     {

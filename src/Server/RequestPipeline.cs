@@ -414,6 +414,7 @@ public sealed class RequestPipeline
 
             bool InItsWay(GuardedObject p)
             {
+                if (p.HoldsItems && p.Prop is { } standing && footprint.HandlesContents?.Invoke(standing) == true) return false;
                 if (footprint.ProtectedTargets is { } targets && !targets.Contains(p.Entity)) return false;
                 if (!cells || OnTop.Below(p, box, Services.World) is not { } under) return reach is null || reach.Reaches(p, Services.World);
                 if (under.IsEmpty) return false;

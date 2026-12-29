@@ -132,6 +132,16 @@ internal static class ContainerItems
         }
     }
 
+    // Let the ordinary guard see other full containers. TakeBackAsync checks our slots again just before each take.
+    public static Func<PlacedProp, bool>? ForUndo(OperationContext ctx, long journal)
+    {
+        if (ctx.Services is not { } services || !Pasted.TryGetValue(services, out var entries) ||
+            !entries.TryGetValue(journal, out var entry) || entry.Owner != ctx.State.HistoryOwner) return null;
+        var placed = entry.Containers.ToDictionary(c => c.Prop.Entity);
+        return p => placed.TryGetValue(p.Entity, out var container) && p == container.Prop &&
+            entry.World.Slots(p.Entity) is { } slots && slots.All(container.Put.Contains);
+    }
+
     /// <summary>Only take back untouched stacks. Kiln leaves a changed container in place and says why.</summary>
     public static async Task TakeBackAsync(OperationContext ctx, long journal)
     {
