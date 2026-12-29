@@ -26,7 +26,7 @@ public sealed class Kiln3218UndoTests
     public void Cut_asks_before_taking_the_contents_and_move_carries_them()
     {
         Assert.Contains("confirm", HelpOperation.ObjectHelp("cut")!);
-        Assert.Contains("contents", HelpOperation.ObjectHelp("cut")!);
+        Assert.Contains("your copy has its items", HelpOperation.ObjectHelp("cut")!);
         Assert.Contains("contents", HelpOperation.ObjectHelp("move")!);
         Assert.DoesNotContain("confirm", HelpOperation.ObjectHelp("move")!);
     }

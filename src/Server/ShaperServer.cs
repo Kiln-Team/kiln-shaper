@@ -261,6 +261,7 @@ internal sealed class ShaperServer : IShaperReplies, IDisposable
             context.Log.Warn($"Kiln Shaper: request {request.Op} failed: {e.Message}");
             outcome = OperationOutcome.Refused(RefusalCode.Failed, ShaperLocale.In(LanguageOf(caller.Player), "errors.something_went_wrong"));
         }
+        TellCosts(caller.Player);
         if (outcome.Ok)
             SendTo(caller.Player, new ShaperResult(request.Id, request.Op, true, outcome.CellsChanged, outcome.JournalId, outcome.Text,
                 WithCopySize(caller.Player, outcome.Data) ?? outcome.Data ?? ShaperArgs.Empty, outcome.Names));
@@ -268,6 +269,15 @@ internal sealed class ShaperServer : IShaperReplies, IDisposable
         if (Registry.TryGet(request.Op, out var op) && AlsoToChat(request, TraitsOf(op, request), outcome) &&
             Pipeline.TryGetState(caller.Player, out var state) && TakeChatEcho(state, Environment.TickCount64))
             TellChat(caller.Player, outcome.Text);
+    }
+
+    /// <summary>Creative mode makes building free and can go on or off at any time. The panel hears it with the next answer: the
+    /// switch for what a player lacks, and Undo, depend on it.</summary>
+    private void TellCosts(EntityId player)
+    {
+        if (settings().RequireMaterials && Pipeline.TryGetState(player, out var state) && state.Welcomed is { } told &&
+            told.Grant.RequireMaterials != WelcomeNow(player, state.Protocol).Grant.RequireMaterials)
+            SendTo(player, Welcome(player, state.Protocol));
     }
 
     /// <summary>Gives a player the materials of an edit that ended after they left. Looked up with a request of theirs, at

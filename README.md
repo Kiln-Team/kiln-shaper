@@ -664,8 +664,8 @@ Kiln Shaper page: who may use Shaper, each group's tier, the limits, tool tuning
 - **Copies and Blueprints include loose items and container contents.** Older readers open the building without its items.
   Unknown items are left out and counted when you paste. Gear keeps its level, rarity and upgrades when available.
   Gems, dye and wear are left out. Undo of a paste takes full containers away again. If the items in one were changed
-  since, Undo names it and changes nothing until you empty it. Redo of a paste brings containers back empty; Undo and Redo
-  of a move carry the items along.
+  since, Undo names it and changes nothing until you empty it. Redo of a paste places its containers without the items; Undo
+  and Redo of a move carry them along.
 - **A Return Beacon works only where the game put it.** Copies and Blueprints leave it out, Cut and Move leave it where it
   is, and Clear and **Remove objects** never take the world's own.
 - **Picking an object up by hand places a fresh one** where you put it down, so an object with items or special settings

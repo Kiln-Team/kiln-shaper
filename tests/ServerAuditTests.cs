@@ -116,7 +116,8 @@ public sealed class UploadTests
         public int Looks { get; private set; }
         public long Debts { get; set; }
         public bool Available => true;
-        public double CostMultiplier(EntityId player) => 1;
+        public double Multiplier { get; set; } = 1;
+        public double CostMultiplier(EntityId player) => Multiplier;
         public IReadOnlyDictionary<byte, bool?> CheckUnlocks(EntityId player, IReadOnlyCollection<byte> materials) => new Dictionary<byte, bool?>();
         public bool TryResolveItem(byte material, string? language, out ItemId item, out string name) { item = default; name = ""; return false; }
         public MaterialStockCheck CheckStock(EntityId player, CellBox box, bool admin, IReadOnlyList<MaterialRequirement> requirements) => new(true, []);
@@ -150,6 +151,27 @@ public sealed class UploadTests
         Ask(5, "audit-now");
         Assert.Equal(2, bank.Looks);
     });
+
+    [Fact]
+    public void The_panel_hears_with_the_next_answer_that_creative_mode_went_on_or_off() => With("shaper.use", (server, ada, kiln) =>
+    {
+        var bank = new OwingBank();
+        server.Services.Materials = bank;
+        server.Registry.Register(new TestOp("audit-now", OperationTraits.Free) { Body = c => Task.FromResult(OperationOutcome.Done("now")) });
+        var costs = new List<bool>();
+        server.LocalHello(ada, new ShaperHello(ShaperProtocol.Version, "test", false, 1));
+        server.OnSend = (_, m) => { if (m is ShaperWelcome w) costs.Add(w.Grant.RequireMaterials); };
+        uint id = 0;
+        void Ask() => server.LocalRequest(ada, new ShaperRequest(++id, "audit-now", null, new ShaperArgs(), RequestFlags.None, 0, 7));
+        Ask();
+        Assert.Empty(costs);
+        bank.Multiplier = 0;
+        Ask(); Ask();
+        Assert.Equal([false], costs);
+        bank.Multiplier = 1;
+        Ask(); Ask();
+        Assert.Equal([false, true], costs);
+    }, new ShaperServerSettings { RequireMaterials = true });
 
     [Fact]
     public void Work_in_Kilns_pool_rests_now_and_then() => With("shaper.admin", (server, ada, kiln) =>
