@@ -122,7 +122,8 @@ internal sealed class FilledMove
                 if (await ContainerItems.CarryAsync(ctx, world, Back(), stoppable: false) == true) across = false;
             }
         }
-        else if (!ctx.Cancel.IsCancellationRequested) why = ShaperLocale.In(ctx.Language, "ops.clipboard.move_no_room");
+        else if (!ctx.Cancel.IsCancellationRequested) why = OnOldPlace() ? ShaperLocale.In(ctx.Language, "ops.clipboard.move_too_near")
+            : ShaperLocale.In(ctx.Language, "ops.clipboard.move_no_room");
         // Never under a container that holds the player's items: then both places stay.
         bool back = across == false && await PutBackAsync(ctx);
         if (across is null) why = ShaperLocale.In(ctx.Language, "ops.clipboard.move_stuck");
@@ -139,6 +140,13 @@ internal sealed class FilledMove
             ctx.Services?.Log($"Kiln Shaper: a move that stopped couldn't be put back ({e.Message}).");
             return false;
         }
+    }
+
+    // A short move puts a new container over the old table, and the game may take that one for its table: it would go with it.
+    private bool OnOldPlace()
+    {
+        var old = pairs.Select(p => p.From.Entity).ToHashSet();
+        return pairs.Any(p => world.AttachedTo(p.To.Entity) is { } on && old.Contains(on));
     }
 
     private (PlacedProp, PlacedProp)[] Back() => [.. pairs.Select(p => (p.To, p.From))];

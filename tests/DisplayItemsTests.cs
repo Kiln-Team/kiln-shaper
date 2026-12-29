@@ -789,6 +789,20 @@ public sealed class DisplayItemsTests
     }
 
     [Fact]
+    public async Task A_short_move_that_would_leave_a_full_chest_on_the_old_table_says_how_to_go_on()
+    {
+        var (f, props) = House();
+        // The old table still reaches under the new place, and the game takes it for what the new chest stands on.
+        for (uint id = 1; id < 2000; id++) if (id != Coaster.Value) props.Attached[new(id)] = Coaster;
+        await f.Select(0, 0, 0, 1, 2, 1);
+        var move = await f.Run("move", "1", "east");
+        Assert.False(move.Ok);
+        Assert.Contains("Move everything farther first and then back, or empty the container. Everything", move.Text);
+        Stands(f, props, 0);
+        Assert.False((await f.Run("undo")).Ok);
+    }
+
+    [Fact]
     public async Task What_a_player_put_into_a_moved_chest_goes_back_with_it()
     {
         var (f, props) = House();

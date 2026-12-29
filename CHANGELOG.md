@@ -6,7 +6,7 @@
 - Move takes full containers along with everything in them, and Undo and Redo of a move do too. Cut still leaves a full container where it is until you say so.
 - Undo takes a pasted house away again, with its full chests. If somebody changed what is in one of them, Undo names that chest and changes nothing until you have emptied it.
 - Blueprints and share codes from this version open in older ones, without the items.
-- Where building costs materials, a paste or repeat also costs its furniture and items, from your bag and linked Magic chests. If you lack some, it is refused and says what is missing. **Leave out what I don't have** on the Paste and Blueprints cards (typed: `leaveout=yes`) pastes the rest. You always need all the blocks.
+- Where building costs materials, a paste or repeat also costs its furniture and items, from your bag and linked Magic chests. What you wear or have on the action bar stays with you. If you lack some, it is refused and says what is missing. **Leave out what I don't have** on the Paste and Blueprints cards (typed: `leaveout=yes`) pastes the rest. You always need all the blocks.
 - With the game's HUD hidden, Shaper's tools aim at nothing, so no click changes blocks you get no mark for.
 
 ## 1.15.2 — Copies that bring everything along, and moving them one cell at a time

@@ -3134,6 +3134,7 @@
       "container_changed": "The items in a container changed since the preview. Look at a new preview first.",
       // why a move of containers with items in them stopped; "Everything is back as it was." or the like follows
       "move_no_room": "A full container can't stand there. Move it to another spot, or empty it first.",
+      "move_too_near": "After such a short move a full container would still stand on the old table or shelf, which goes away. Move everything farther first and then back, or empty the container.",
       "move_stuck": "Some items are in the old container and some in the new one, so both stay. Put the items into one of them and remove the other.",
       // follows a reply
       "mirror_note": "Uneven objects turn to face the other way; their shape can't be mirrored.",

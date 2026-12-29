@@ -585,8 +585,9 @@ didn't use come back the next time you use Shaper. `/sh survival admins-free` le
 free.
 
 A paste or Repeat also costs one placing item per piece of furniture, plus the items inside and any loose stacks.
-The build multiplier only applies to blocks. Displays use your own gear. On the Paste or Blueprints card, choose
-**Leave out what I don't have** (or type `leaveout=yes`) to skip missing items. You still need all the blocks.
+The build multiplier only applies to blocks. Weapons, tools and armor come out of your backpack or chests as they are:
+what you wear or have on the action bar stays with you. On the Paste or Blueprints card, choose **Leave out what I don't
+have** (or type `leaveout=yes`) to skip missing items. You still need all the blocks.
 
 **Config files** are in `kiln/config/`. The Kiln launcher's Configs window edits them too.
 

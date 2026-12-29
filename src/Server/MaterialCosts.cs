@@ -431,6 +431,10 @@ internal interface IKilnMaterialApi
     ItemInfo? GetItem(ItemId item);
     byte MaterialOfItem(uint itemId);
     InventoryContents? ReadItems(EntityId owner);
+    /// <summary>A piece of gear can be moved with both slots checked.</summary>
+    bool GearMovesAvailable { get; }
+    /// <summary>The inventories that are the player's action bar (none for anybody else).</summary>
+    IReadOnlyList<EntityId> ActionBar(EntityId player);
     Task<CostReceipt> TakeReceiptAsync(EntityId owner, InventorySlot slot, int count, Guid requestId);
     Task<CostReceipt> RefundReceiptAsync(CostReceipt receipt, Guid requestId);
     Task<ItemsResult> TakeItemsAsync(EntityId owner, ItemId item, int count, SlotId slot);
@@ -474,6 +478,17 @@ internal sealed class LiveKilnMaterialApi : IKilnMaterialApi
     public ItemInfo? GetItem(ItemId item) => Items.Get(item);
     public byte MaterialOfItem(uint itemId) => Build.Available ? Build.MaterialOf(itemId) : (byte)0;
     public InventoryContents? ReadItems(EntityId owner) => Items.Available ? Items.Read(owner) : null;
+    public bool GearMovesAvailable => Items.CheckedMovesAvailable;
+    public IReadOnlyList<EntityId> ActionBar(EntityId player)
+    {
+        // By name: with the generated struct, Kiln would refuse all of Shaper on a game build that lays it out in another way.
+        try
+        {
+            return Reflected.Component(player, "keen::ecs::SlotSelection")?["actionbarEntityIds"] is ReflectedValue { Bytes: { Length: >= 8 } pages }
+                ? [new(BitConverter.ToUInt32(pages)), new(BitConverter.ToUInt32(pages, 4))] : [];
+        }
+        catch (Exception e) when (e is KilnUnavailableException or InvalidOperationException or ArgumentException) { return []; }
+    }
     public Task<CostReceipt> TakeReceiptAsync(EntityId owner, InventorySlot slot, int count, Guid requestId) =>
         ItemCosts.StacksAvailable
             ? ItemCosts.Take(ItemSelection.Of(EntityRef.Of(owner), slot), count, requestId)
@@ -599,12 +614,14 @@ internal sealed class KilnMaterialBank(IShaperWorld world, Action<string>? log =
     public IReadOnlyList<(EntityId Owner, InventorySlot Slot)> GearSources(EntityId player, CellBox box, bool admin)
     {
         List<(EntityId, InventorySlot)> result = [];
-        if (!api.ItemsAvailable || !Items.CheckedMovesAvailable) return result;
+        if (!api.ItemsAvailable || !api.GearMovesAvailable) return result;
+        // What a player wears or has at hand stays theirs; Kiln moves neither.
+        var atHand = api.ActionBar(player);
         foreach (var owner in Sources(player, box, admin))
         {
             if (api.ReadItems(owner) is not { } inv) continue;
             foreach (var slot in inv.Slots)
-                if (!slot.IsEmpty && slot.IsGear && !slot.IsEquipped && !slot.ItemEntity.IsNone && slot.Count == 1) result.Add((owner, slot));
+                if (!slot.IsEmpty && slot.IsGear && !slot.IsEquipped && !atHand.Contains(slot.Slot.Inventory) && !slot.ItemEntity.IsNone && slot.Count == 1) result.Add((owner, slot));
         }
         return result;
     }

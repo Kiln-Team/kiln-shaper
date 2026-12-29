@@ -188,7 +188,7 @@ internal sealed class PasteItems : IAsyncDisposable
     }
 
     /// <summary>Moves the player's own piece into the copy: the one most like the copied one, so nobody loses their best sword to a
-    /// wall. One that can't go (it changed hands, or lies on the action bar) leaves it to the next.</summary>
+    /// wall. One that can't go (it changed hands meanwhile) leaves it to the next.</summary>
     public async Task<bool> MoveGear(EntityId entity, StoredItem item)
     {
         var bank = ctx.Services!.Materials;

@@ -716,6 +716,9 @@ public sealed class SurvivalMaterialCostsTests
         public ItemInfo? GetItem(ItemId item) => null;
         public byte MaterialOfItem(uint itemId) => 0;
         public InventoryContents? ReadItems(EntityId owner) => Inventories.GetValueOrDefault(owner.Value);
+        public bool GearMovesAvailable => true;
+        public Dictionary<uint, EntityId[]> Bars { get; } = [];
+        public IReadOnlyList<EntityId> ActionBar(EntityId player) => Bars.GetValueOrDefault(player.Value) ?? [];
         public Task<CostReceipt> TakeReceiptAsync(EntityId owner, InventorySlot slot, int count, Guid requestId) =>
             Task.FromResult(OnTakeReceipt!(owner, slot, count, requestId));
         public Task<CostReceipt> RefundReceiptAsync(CostReceipt receipt, Guid requestId)
@@ -868,6 +871,20 @@ public sealed class SurvivalMaterialCostsTests
         api.OnGiveItems = null;
         Assert.Equal(wholeRefund ? 30 : 12, Assert.Single(await bank.ReturnOwedAsync(Ada)).Count);
         Assert.Empty(await bank.ReturnOwedAsync(Ada));
+    }
+
+    [Fact]
+    public void Gear_a_player_wears_or_has_on_the_action_bar_pays_for_nothing()
+    {
+        var sword = new ItemId(77);
+        EntityId pack = new(501), bar = new(502), worn = new(503);
+        InventorySlot Gear(EntityId page, uint piece, bool equipped = false) =>
+            new(SlotId.Of(page, 0), sword, 1, new EntityId(piece), 5, null, InventoryCategory.Generic, 0, true, equipped, false, 0);
+        var api = new FakeKilnMaterialApi { BasesReadable = false };
+        api.Bars[Ada.Value] = [bar, EntityId.None];
+        api.Inventories[Ada.Value] = new InventoryContents(Ada, true, 1, 3, 3, [], [Gear(pack, 901), Gear(bar, 902), Gear(worn, 903, equipped: true)]);
+        var bank = new KilnMaterialBank(new FakeWorld(), null, api);
+        Assert.Equal(new EntityId(901), Assert.Single(bank.GearSources(Ada, new CellBox(0, 0, 0, 4, 4, 4), false)).Slot.ItemEntity);
     }
 
     [Theory]
