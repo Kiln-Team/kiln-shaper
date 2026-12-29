@@ -56,7 +56,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
     {
         "rotate" => "rotate <90|180|270>", "flip" => "flip [east-west|north-south|up-down]",
         "stack" => "stack <count> [direction] [props=no]", "move" => "move <cells> [direction] [props=no] [confirm]",
-        "paste" => "paste [merge=yes] [air=yes] [props=no] [at=<x,y,z in cells> | x=<metres> y=<metres> z=<metres>] [dx=0 dy=0 dz=0]",
+        "paste" => "paste [leaveout=yes] [merge=yes] [air=yes] [props=no] [at=<x,y,z in cells> | x=<metres> y=<metres> z=<metres>] [dx=0 dy=0 dz=0]",
         "cut" => "cut [props=no] [hold=x,y,z] [confirm]", "copy" => "copy [props=no] [hold=x,y,z]", _ => Id + " [props=no]",
     };
     public override bool SupportsPreview => true;
@@ -429,13 +429,21 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             if (await ValidateProps(ctx, w) is { } denied) return OperationOutcome.Refused(RefusalCode.WorldRefused, denied);
             var plan = w.Plan!;
             if (ctx.OnTop?.Refusal(plan) is { } inTheWay) return inTheWay;
+            await using var purchase = w.Action is "paste" or "stack" && w.Placing.Count > 0 && MaterialCostGate.IsActive(ctx)
+                ? await PasteItems.Plan(ctx, Props, w.Placing, MaterialCostGate.Evaluate(ctx, await Costs(ctx, plan, w), w.Footprint), w.Footprint)
+                : null;
+            if (purchase is not null)
+            {
+                w.Placing = purchase.Placing;
+                itemNote += purchase.Note;
+            }
             var data = plan.Data().Set("props", w.Placing.Count + w.Edit.PropsToRemove.Count);
             string note = w.Note + itemNote + ContainerItems.Unread(ctx.Language, w.Unread) + (standing > 0 ? " " + ShaperLocale.In(ctx.Language, "ops.clipboard.already_there", AreaObjects.Objects(ctx.Language, standing)) : "") +
                 OutsideBases.Note(ctx, w.Placing.Select(p => ClipboardProps.Position(ctx, p)).ToArray());
             if (ctx.PreviewOnly)
             {
                 string costNote = MaterialCostGate.IsActive(ctx)
-                    ? MaterialCostGate.PreviewNote(ctx, MaterialCostGate.Evaluate(ctx, await Costs(ctx, plan, w), w.Footprint), data)
+                    ? MaterialCostGate.PreviewNote(ctx, purchase?.Total ?? MaterialCostGate.Evaluate(ctx, await Costs(ctx, plan, w), w.Footprint), data)
                     : "";
                 // Objects that go (cut, move) show as red posts: they have no cells of their own.
                 var markers = ProposedSurface.ObjectMarkers(w.Edit.PropsToRemove.Select(p => ctx.World.CellOf(ClipboardProps.Position(ctx, p))));
@@ -463,6 +471,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             if (await RemovalOrder.WhenSettledAsync(ctx, Props, going, [.. going.Select(p => w.Attached[p.Entity])]) is not { } removals)
                 return OperationOutcome.Refused(RefusalCode.Failed, ShaperLocale.In(ctx.Language, "errors.canceled_nothing_changed"));
             (w.Going, w.GoingWithPrevious) = ([.. removals.Order.Select(i => going[i])], removals.WithPrevious);
+            if (purchase is not null && await purchase.ChargeAsync() is { } shortOfItems) return shortOfItems;
             var (payment, costRefusal) = await MaterialCostGate.ChargeAsync(ctx, await Costs(ctx, plan, w), w.Footprint);
             if (costRefusal is not null) return costRefusal;
             // perf-mod: without props, each changed game chunk is written once in one transaction, paced per tick. A cut or
@@ -494,9 +503,9 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             }
             w.Filling.Clear();
             w.Loose.Clear();
-            var placed = await WithObjectsPaced(ctx, w, plan, data, payment!, note);
-            if (!placed.Ok) return placed;
-            return placed with { Text = placed.Text + await ContainerItems.FillAsync(ctx, Props, w.Filling, placed.JournalId) };
+            var placed = await WithObjectsPaced(ctx, w, plan, data, payment!, note, purchase);
+            string filled = placed.Ok ? await ContainerItems.FillAsync(ctx, Props, w.Filling, placed.JournalId, purchase) : "";
+            return placed with { Text = placed.Text + filled + (purchase is null ? "" : await purchase.Settle()) };
         }
         catch (Exception e) when (e is ArgumentException or OverflowException or InvalidDataException or KilnUnavailableException or NotSupportedException or TimeoutException or BuildException)
         { return Refusal(e, ctx.Language); }
@@ -507,7 +516,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
     /// or doesn't soon find, what it stands on. An object removed is checked again just before (it was checked before the
     /// first write, a few ticks earlier). A failed call puts everything back; a cancel keeps what was made, except for a cut
     /// or move, which goes back whole.</summary>
-    private async Task<OperationOutcome> WithObjectsPaced(OperationContext ctx, Work w, KernelPlan plan, ShaperArgs data, MaterialPayment payment, string note)
+    private async Task<OperationOutcome> WithObjectsPaced(OperationContext ctx, Work w, KernelPlan plan, ShaperArgs data, MaterialPayment payment, string note, PasteItems? purchase)
     {
         bool confirmed = w.Action == "cut" && AreaObjects.Confirmed(ctx);
         var placing = new List<Func<BuildOptions, ObjectCall>>(w.Placing.Count);
@@ -523,7 +532,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
                 continue;
             }
             if (source is not null && w.Carry.ContainsKey(source.Entity)) { carrying.Add(source.Entity, p); continue; }
-            placing.Add(options => PlaceCopy(ctx, w, p, options, source));
+            placing.Add(options => PlaceCopy(ctx, w, p, options, source, purchase: purchase));
         }
         string goAhead = "";
         var removing = new List<Func<BuildOptions, ObjectCall>>(w.Going.Length);
@@ -568,13 +577,13 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             await payment.RefundAsync();
             throw;
         }
+        if (edit.PutBack || result.RollbackComplete) purchase?.RolledBack();
         if (edit.Failure is { } failure)
         {
             string failRefund = await MaterialCostGate.RefundUnusedAsync(ctx, payment, edit.PutBack, result.CellsChanged, tracker?.Written);
             return OperationOutcome.Refused(RefusalCode.WorldRefused, failure + " " + KernelOperation.PutBackWords(ctx, edit.PutBack) + goAhead + failRefund);
         }
-        if (w.Loose.Count > 0 && !result.RollbackComplete && (result.Succeeded || result.Partial) &&
-            (w.Action is "cut" or "move" || !MaterialCostGate.IsActive(ctx)))
+        if (w.Loose.Count > 0 && !result.RollbackComplete && (result.Succeeded || result.Partial))
         {
             var inverse = new List<PickupHistory.Change>();
             var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx), throwOnCancel: false);
@@ -582,7 +591,11 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             {
                 await pace.Step();
                 if (ctx.Cancel.IsCancellationRequested && !whole) break;
-                if (await PickupHistory.Apply(Props, change) is { } back) inverse.Add(back);
+                if (await PickupHistory.Apply(Props, change) is { } back)
+                {
+                    purchase?.Spent(change.Item.Item, change.Item.Count);
+                    inverse.Add(back);
+                }
             }
             result = result with { JournalId = PickupHistory.Record(ctx, Props, result.JournalId, inverse) };
             edit.Done += inverse.Count;
@@ -686,12 +699,13 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         return null;
     }
     private ObjectCall PlaceCopy(OperationContext ctx, Work w, PropRecord p, BuildOptions options, PlacedProp? before,
-        IReadOnlyList<StoredSlot>? carry = null)
+        IReadOnlyList<StoredSlot>? carry = null, PasteItems? purchase = null)
     {
         var template = Props.Catalogue.ResolveObject(p.Template)!;
-        uint own = before is not null || !MaterialCostGate.IsActive(ctx) ? ContainerItems.OwnItem(p.ItemId) : uint.MaxValue;
+        uint own = ContainerItems.OwnItem(p.ItemId);
         var id = Props.Place(template, ClipboardProps.Position(ctx, p), ClipboardProps.Rotation(p), own, options, PropScales.ToPlace(p.Scale));
         if (id.IsNone) return ObjectCall.Fail(ShaperLocale.In(ctx.Language, "ops.clipboard.place_failed"));
+        purchase?.Spent(own);
         if (p.Contents is { } items) w.Filling.Add((id, items));
         bool suppress = PastedChestLoot.Applies(template.Name, ctx.Services?.Settings.AllowPastedChestLoot == true);
         var copy = before is not null || suppress ? Props.Get(id) : null;

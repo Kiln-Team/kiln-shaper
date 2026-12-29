@@ -54,12 +54,12 @@ internal static class ContainerItems
 
     /// <summary>Only the slots the game confirms belong to this paste. A canceled paste fills no further slots.</summary>
     public static async Task<string> FillAsync(OperationContext ctx, IPropWorld world,
-        IReadOnlyList<(EntityId Entity, IReadOnlyList<StoredItem> Contents)> placed, long journal)
+        IReadOnlyList<(EntityId Entity, IReadOnlyList<StoredItem> Contents)> placed, long journal, PasteItems? purchase = null)
     {
-        if (placed.Count == 0 || MaterialCostGate.IsActive(ctx)) return "";
+        if (placed.Count == 0 || purchase is null && MaterialCostGate.IsActive(ctx)) return "";
         var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx), throwOnCancel: false);
         Entry? entry = null;
-        if (ctx.Services is { } services && journal != 0)
+        if (purchase is null && ctx.Services is { } services && journal != 0)
         {
             var entries = Pasted.GetOrCreateValue(services);
             string owner = ctx.State.HistoryOwner;
@@ -73,7 +73,7 @@ internal static class ContainerItems
         foreach (var (entity, items) in placed)
         {
             await pace.Step();
-            if (world.Get(entity) is not { } prop) continue;
+            if (world.Get(entity) is not { } prop) { missed += items.Sum(s => (long)s.Count); continue; }
             while (!ctx.Cancel.IsCancellationRequested && waited < MaxWaitTicks && world.Slots(entity) is null)
             {
                 await pace.NextTick();
@@ -83,11 +83,18 @@ internal static class ContainerItems
             foreach (var item in items)
             {
                 await pace.Step();
+                if (purchase is not null && item.Gear is not null)
+                {
+                    if (ctx.Cancel.IsCancellationRequested || world.Get(entity) != prop || !await purchase.MoveGear(entity, item)) missed += item.Count;
+                    continue;
+                }
                 if (ctx.Cancel.IsCancellationRequested || world.Get(entity) != prop || await world.PutItem(entity, item) is not { } slot)
                 {
                     missed += item.Count;
                     continue;
                 }
+                purchase?.Spent(item.Item, slot.Count);
+                missed += item.Count - slot.Count;
                 // Gear fields can still be settling in the give tick. Follow only the instance we just made.
                 if (item.Gear is not null && slot.ItemEntity != 0)
                 {

@@ -609,7 +609,7 @@ internal sealed class KilnMaterialBank(IShaperWorld world, Action<string>? log =
 
     public async Task<bool> MoveGearAsync(EntityId owner, InventorySlot source, EntityId target, int index)
     {
-        if (api.ReadItems(target) is not { Initialized: true } inv || (uint)index >= inv.Slots.Count ||
+        if (!Items.CheckedMovesAvailable || api.ReadItems(target) is not { Initialized: true } inv || (uint)index >= inv.Slots.Count ||
             !inv.Slots[index].IsEmpty) return false;
         var moved = await Items.MoveChecked(owner, source, target, 1, inv.Slots[index]);
         return moved.Status == ItemsStatus.Done;
