@@ -183,7 +183,8 @@ public sealed class HelpOperation(Server.ShaperServices services) : ShaperOperat
         "set" => ShaperLocale.In(language, "chat.help.objects.set"),
         "clearcube" => ShaperLocale.In(language, "chat.help.objects.clearcube"),
         "excavate" => ShaperLocale.In(language, "chat.help.objects.excavate"),
-        "cut" or "move" => ShaperLocale.In(language, "chat.help.objects.cut"),
+        "cut" => ShaperLocale.In(language, "chat.help.objects.cut"),
+        "move" => ShaperLocale.In(language, "chat.help.objects.move"),
         "copy" or "paste" or "stack" => ShaperLocale.In(language, "chat.help.objects.copy"),
         "prop-move" or "prop-rotate" or "prop-delete" => ShaperLocale.In(language, "chat.help.objects.prop_move") +
             (id == "prop-move" ? " " + ShaperLocale.In(language, "chat.help.objects.hands") : ""),

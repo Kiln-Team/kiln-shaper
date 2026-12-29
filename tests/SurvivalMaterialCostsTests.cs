@@ -22,9 +22,15 @@ public sealed class SurvivalMaterialCostsTests
     private const byte Stone = 128, Dirt = 3, Wood = 129, UnplaceableOre = 40;
     private static readonly ItemId StoneItem = new(1001), DirtItem = new(1002), WoodItem = new(1003);
 
-    private sealed class FakeMaterialBank : IMaterialBank
+    internal sealed class FakeMaterialBank : IMaterialBank
     {
         public bool Available { get; set; } = true;
+        public List<(EntityId Owner, InventorySlot Slot)> Gear { get; } = [];
+        public Func<EntityId, int, bool>? ReceiveGear;
+        public IReadOnlyList<(EntityId Owner, InventorySlot Slot)> GearSources(EntityId player, CellBox box, bool admin) => Gear;
+        public Task<bool> MoveGearAsync(EntityId owner, InventorySlot source, EntityId target, int index) =>
+            Task.FromResult(Gear.Contains((owner, source)) && ReceiveGear?.Invoke(target, index) == true && Gear.Remove((owner, source)));
+
         public Dictionary<uint, double> Multipliers { get; } = [];
         public Dictionary<(uint Player, byte Material), bool?> UnlockState { get; } = [];
         public int StockChecks { get; private set; }
@@ -67,8 +73,19 @@ public sealed class SurvivalMaterialCostsTests
             return new(missing.Count == 0, missing);
         }
 
+        public Func<Task>? BeforeCharge;
         public Task<MaterialChargeOutcome> ChargeAsync(EntityId player, CellBox box, bool admin, IReadOnlyList<MaterialRequirement> requirements, string? language)
         {
+            if (BeforeCharge is { } wait)
+            {
+                BeforeCharge = null;
+                return Resume();
+                async Task<MaterialChargeOutcome> Resume()
+                {
+                    await wait();
+                    return await ChargeAsync(player, box, admin, requirements, language);
+                }
+            }
             var check = CheckStock(player, box, admin, requirements);
             if (!check.Ok) return Task.FromResult(MaterialChargeOutcome.Short(check.Missing));
             var taken = new List<(string Source, ItemId Item, long Count)>();
@@ -827,6 +844,30 @@ public sealed class SurvivalMaterialCostsTests
         Assert.True(second.Complete);
         Assert.Equal(0, second.Refunded);
         Assert.Single(api.RefundedReceipts);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_full_bag_defers_only_the_unreturned_part_of_a_paste(bool wholeRefund)
+    {
+        var api = new FakeKilnMaterialApi { BasesReadable = false };
+        api.Inventories[Ada.Value] = new InventoryContents(Ada, true, 1, 1, 1, [],
+            [new InventorySlot(new SlotId(1), StoneItem, 30, EntityId.None, 0, null, InventoryCategory.Generic, 0, false, false, false, 0)]);
+        api.OnTakeReceipt = (_, s, count, reqId) => new CostReceipt(s.Item, count, count, true) { RequestId = reqId };
+        api.OnRefundReceipt = (receipt, _) => new CostReceipt(receipt.Item, receipt.Taken, 0, false) { Refusal = CostRefusal.NoRoom };
+        api.OnGiveItems = (owner, item, count, _) => new ItemsResult(ItemsStatus.Partial, owner, item, count, 8, [], "", 0, 1, false);
+        api.SteamIds[Ada.Value] = 7656;
+        var bank = new KilnMaterialBank(new FakeWorld(), null, api);
+        var charge = await bank.ChargeAsync(Ada, default, false, [new MaterialRequirement(0, StoneItem, "Item", 30)], "en");
+        Assert.True(charge.Ok);
+        var refund = wholeRefund ? await charge.Payment.RefundAsync()
+            : await charge.Payment.RefundExcessAsync(new Dictionary<uint, long> { [StoneItem.Value] = 20 });
+        Assert.True(refund.Complete);
+        Assert.Equal(0, (await charge.Payment.RefundAsync()).Refunded);
+        api.OnGiveItems = null;
+        Assert.Equal(wholeRefund ? 30 : 12, Assert.Single(await bank.ReturnOwedAsync(Ada)).Count);
+        Assert.Empty(await bank.ReturnOwedAsync(Ada));
     }
 
     [Theory]

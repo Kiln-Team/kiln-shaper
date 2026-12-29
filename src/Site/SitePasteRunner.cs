@@ -118,7 +118,7 @@ internal static class SitePasteRunner
     }
 
     public static async Task<OperationOutcome> RunAsync(OperationContext ctx, string opId, CellClipboard clipboard,
-        SCellPos? offset, IPropWorld props, long sourceRevision)
+        SCellPos? offset, IPropWorld props, long sourceRevision, string? omissions = null)
     {
         if (ctx.Edit.Temporary || (ctx.Request.Flags & RequestFlags.Temporary) != 0)
             return OperationOutcome.Refused(RefusalCode.BadArguments, ShaperLocale.In(ctx.Language, "site.errors.temporary_unsupported"));
@@ -127,10 +127,7 @@ internal static class SitePasteRunner
 
         SavedSitePreview? confirmed = null;
         if (!ctx.PreviewOnly && ctx.Args.Get("preview.token") is { } token)
-        {
             confirmed = ValidateSavedToken(ctx, opId, token, sourceRevision);
-            ctx.State.Extra.Remove(SavedKey);
-        }
 
         bool includeProps = ClipboardArgs.Props(ctx, out string propNote);
         if (includeProps) clipboard = ClipboardArgs.WithoutBeacons(ctx, props, clipboard, ref propNote);
@@ -141,11 +138,15 @@ internal static class SitePasteRunner
         var at = ClipboardArgs.Target(ctx, effectiveOffset);
 
         var loose = new List<PickupHistory.Change>();
+        CellClipboard? priced = null;
+        if (omissions is not null) propNote += omissions;
         if (includeProps && clipboard.Props.Length > 0)
         {
             var resolved = await BlueprintItems.Translate(ctx, props, clipboard.Props.ToArray());
             clipboard = BlueprintItems.Replace(clipboard, resolved.Props);
             propNote += resolved.Note;
+            if (MaterialCostGate.IsActive(ctx))
+                priced = clipboard = clipboard.MapProps(p => PasteItems.Furniture(props, p));
             foreach (var p in clipboard.Props)
             {
                 if (p.Pickup is not { } item) continue;
@@ -216,13 +217,23 @@ internal static class SitePasteRunner
 
         var materialCounts = MaterialCountsOf(evaluated.Plan);
         var costEval = MaterialCostGate.Evaluate(ctx, materialCounts, evaluated.Plan.Footprint);
+        foreach (var change in loose)
+            if (!evaluated.Plan.Footprint.Contains(ctx.World.CellOf(change.Put!.At)))
+                return OperationOutcome.Refused(RefusalCode.WorldRefused, ShaperLocale.In(ctx.Language, "ops.clipboard.outside_checked"));
+        await using var purchase = priced is null ? null :
+            await PasteItems.Plan(ctx, props, priced.Props.ToArray(), costEval, evaluated.Plan.Footprint, allowOmissions: omissions is null);
+        // Rebuild bounds, authorization and fingerprint for the subset that will actually stand. Recheck stock once.
+        if (purchase is { Omitted: > 0 })
+            return await RunAsync(ctx, opId, purchase.Filter(priced!), offset, props, sourceRevision, propNote + purchase.Note);
+        if (purchase is not null) costEval = purchase.Total;
+        if (confirmed is not null) ctx.State.Extra.Remove(SavedKey);
 
         propNote += OutsideBases.Note(ctx, evaluated.Plan.Props.Select(p => p.Position).Concat(loose.Select(p => p.Put!.At)).ToArray());
 
         if (ctx.PreviewOnly)
         {
             inTheWay ??= await FindInTheWayAsync(ctx, evaluated.Plan, props, bodies);
-            return await BuildPreviewOutcomeAsync(ctx, opId, evaluated, effectiveSite.MaxDepth, materialCounts, costEval, props, inTheWay, authDiagnostics, sourceRevision, propNote);
+            return await BuildPreviewOutcomeAsync(ctx, opId, evaluated, effectiveSite.MaxDepth, materialCounts, costEval, props, inTheWay, authDiagnostics, sourceRevision, propNote, loose.Count);
         }
 
         // Apply path: fail closed on any conflict, stale preview Plan.Id mismatch, or survival cost failure.
@@ -235,6 +246,7 @@ internal static class SitePasteRunner
         if (evaluated.Plan.Writes.Count == 0 && evaluated.Plan.Props.Count == 0 && loose.Count == 0)
             return OperationOutcome.Done(ShaperLocale.In(ctx.Language, "ops.clipboard.nothing_needed") + propNote);
 
+        if (purchase is not null && await purchase.ChargeAsync() is { } shortOfItems) return shortOfItems;
         var (payment, costRefusal) = await MaterialCostGate.ChargeAsync(ctx, materialCounts, evaluated.Plan.Footprint);
         if (costRefusal is not null)
             return costRefusal;
@@ -269,7 +281,11 @@ internal static class SitePasteRunner
             throw;
         }
 
-        foreach (var placed in applied.Props) props.SitePlaced(placed);
+        for (int i = 0; i < applied.Props.Count; i++)
+        {
+            purchase?.Spent(clipboard.Props[i].ItemId);
+            props.SitePlaced(applied.Props[i]);
+        }
         // Suppress random loot on any pasted world loot chests — including partially placed props on a failed apply!
         bool allowLoot = ctx.Services?.Settings.AllowPastedChestLoot == true;
         if (applied.Props.Count > 0 && !allowLoot)
@@ -299,6 +315,7 @@ internal static class SitePasteRunner
                         ctx.Services?.Log($"Kiln Shaper: site loot-guard rollback failed ({e.Message}).");
                     }
                 }
+                if (putBack) purchase?.RolledBack();
                 string refundNote = putBack
                     ? await MaterialCostGate.RefundUnusedAsync(ctx, payment!, rolledBack: true, cellsChanged: 0)
                     : await RefundForFailedApplyAsync(ctx, payment!, applied);
@@ -316,7 +333,7 @@ internal static class SitePasteRunner
         var filling = new List<(EntityId, IReadOnlyList<StoredItem>)>();
         for (int i = 0; i < applied.Props.Count && i < clipboard.Props.Length; i++)
             if (clipboard.Props[i].Contents is { } shown) filling.Add((applied.Props[i], shown));
-        string displays = await ContainerItems.FillAsync(ctx, props, filling, applied.JournalId);
+        string displays = await ContainerItems.FillAsync(ctx, props, filling, applied.JournalId, purchase);
 
         if (!applied.Ok)
         {
@@ -342,11 +359,16 @@ internal static class SitePasteRunner
         var inverse = new List<PickupHistory.Change>();
         foreach (var change in loose)
         {
-            if (ctx.Cancel.IsCancellationRequested || MaterialCostGate.IsActive(ctx)) break;
-            if (await PickupHistory.Apply(props, change) is { } back) inverse.Add(back);
+            if (ctx.Cancel.IsCancellationRequested) break;
+            if (await PickupHistory.Apply(props, change) is { } back)
+            {
+                purchase?.Spent(change.Item.Item, change.Item.Count);
+                inverse.Add(back);
+            }
         }
         long journal = PickupHistory.Record(ctx, props, applied.JournalId, inverse);
         propNote += ContainerItems.Missed(ctx.Language, loose.Count - inverse.Count);
+        if (purchase is not null) propNote += await purchase.Settle();
         var resultData = new ShaperArgs()
             .Set(SiteArgs.ResultMode, 1)
             .Set(SiteArgs.ResultOk, 1)
@@ -354,7 +376,7 @@ internal static class SitePasteRunner
             .Set(SiteArgs.ResultAddWrites, evaluated.Plan.StructuralWrites)
             .Set(SiteArgs.ResultClearWrites, evaluated.Plan.ClearanceWrites)
             .Set(SiteArgs.ResultSupportWrites, evaluated.Plan.SupportWrites)
-            .Set(SiteArgs.ResultProps, applied.Props.Count);
+            .Set(SiteArgs.ResultProps, applied.Props.Count + inverse.Count);
 
         string summary = ShaperLocale.In(ctx.Language, "site.ops.applied",
             applied.Applied.Count, applied.Props.Count + inverse.Count, evaluated.Plan.SupportWrites, evaluated.Plan.ClearanceWrites) + propNote + displays;
@@ -953,7 +975,7 @@ internal static class SitePasteRunner
         InTheWay inTheWay,
         AuthDiagnostics diag,
         long sourceRevision,
-        string propNote)
+        string propNote, int looseCount)
     {
         var plan = evaluated.Plan;
         var conflicts = evaluated.AllConflicts;
@@ -1011,7 +1033,7 @@ internal static class SitePasteRunner
             .Set(SiteArgs.ResultClearWrites, plan.ClearanceWrites)
             .Set(SiteArgs.ResultSupportWrites, plan.SupportWrites)
             .Set(SiteArgs.ResultUntouchedAir, plan.UntouchedAir)
-            .Set(SiteArgs.ResultProps, plan.Props.Count)
+            .Set(SiteArgs.ResultProps, plan.Props.Count + looseCount)
             .Set(SiteArgs.ResultDeepest, deepest)
             .Set(SiteArgs.ResultUnsupported, unsupportedCols.Length)
             .Set(SiteArgs.ResultPropsRisk, riskNames.Count)
@@ -1062,7 +1084,7 @@ internal static class SitePasteRunner
         data.Set("preview.token", token);
 
         string ready = ShaperLocale.In(ctx.Language, "site.preview.ready_summary",
-            plan.StructuralWrites, plan.ClearanceWrites, plan.SupportWrites, plan.Props.Count) + propNote + costNote;
+            plan.StructuralWrites, plan.ClearanceWrites, plan.SupportWrites, plan.Props.Count + looseCount) + propNote + costNote;
         return OperationOutcome.Done(ready, data: data);
     }
 

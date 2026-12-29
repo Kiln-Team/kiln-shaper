@@ -517,7 +517,7 @@ A mix gives weights: `stone:3,dirt:1`. **Masks** pick which cells change: `mask=
 | **Ground** | `//smooth [strength 0.01-1] [fragments=yes]` · `//flatten [height]` · `//raise [cells] [material=]` · `//lower [cells]` · `//path <material or mix> [width=] [depth=] [clear=]` (along your Curve) |
 | **Water** | `//set water` (your area) · `//replace <from material> water` · `//fill water [radius] [depth]` (the hole around you) · `//drain [radius]` (your area, or a circle around you). `//set air` leaves water alone |
 | **Brushes** | `//brush [new] <add\|dig\|smooth\|paint\|flatten\|replace> <size> [strength 0-1] [material] [from=<material>] [edge=firm\|fading\|soft]` (the size is the radius in cells; it sets up the Shaper Brush you hold, `new` gives you another) |
-| **Copy** | `//copy [props=no] [hold=x,y,z]` · `//cut [props=no] [hold=x,y,z] [confirm]` · `//paste [merge=yes] [air=yes] [props=no] [site=yes] [at=x,y,z in cells or x= y= z= in metres] [dx= dy= dz=]` · `//site` ([its own page](docs/SITE-PLACEMENT.md#commands)) · `//rotate <90\|180\|270>` · `//flip [east-west\|north-south\|up-down]` · `//stack <count> [direction] [props=no]` · `//move <cells> [direction] [props=no] [confirm]` |
+| **Copy** | `//copy [props=no] [hold=x,y,z]` · `//cut [props=no] [hold=x,y,z] [confirm]` · `//paste [leaveout=yes] [merge=yes] [air=yes] [props=no] [site=yes] [at=x,y,z in cells or x= y= z= in metres] [dx= dy= dz=]` · `//site` ([its own page](docs/SITE-PLACEMENT.md#commands)) · `//rotate <90\|180\|270>` · `//flip [east-west\|north-south\|up-down]` · `//stack <count> [direction] [props=no] [leaveout=yes]` · `//move <cells> [direction] [props=no]` |
 | **Blueprints** | `//bp list` · `//bp save <name> [terrain=no] [props=no] [hold=x,y,z]` · `//bp load <name>` · `//bp paste <name>` · `//bp pull <name> [library]` (copy to your PC) · `/sh share.library list\|save\|delete\|pull <name> [confirm]` (the server's library). `//blueprint` and `//schem` work too |
 | **Props** | `//prop-place` · `//prop-move`, `//prop-rotate`, `//prop-delete [confirm]` · `//prop-duplicate` · `//props-select` · `//props-walls`. The Props card is the easy way |
 | **Zones** | `//zone action=set\|edit\|remove key=<name> source=selection\|altar noBuilding=on noTerraforming=on noGlider=on noRespawn=on visitorsOnly=on groups=<a;b>` · `//altar uncounted=on hidden=on noTeleport=on` (aim at a Flame Altar). Add `confirm` to apply |
@@ -583,6 +583,10 @@ their bag or linked Magic chests. If the server can't check an unlock, nothing i
 back, Creative mode stays free, and undo is off while costs are on. Leave before a paid build ends, and the materials it
 didn't use come back the next time you use Shaper. `/sh survival admins-free` lets players with `shaper.admin` build for
 free.
+
+A paste or Repeat also costs one placing item per piece of furniture, plus the items inside and any loose stacks.
+The build multiplier only applies to blocks. Displays use your own gear. On the Paste or Blueprints card, choose
+**Leave out what I don't have** (or type `leaveout=yes`) to skip missing items. You still need all the blocks.
 
 **Config files** are in `kiln/config/`. The Kiln launcher's Configs window edits them too.
 
@@ -659,7 +663,7 @@ Kiln Shaper page: who may use Shaper, each group's tier, the limits, tool tuning
 - **Props, loot chests and copies fitted to the ground can't be temporary.**
 - **Copies and Blueprints include loose items and container contents.** Older readers open the building without its items.
   Unknown items are left out and counted when you paste. Gear keeps its level, rarity and upgrades when available.
-  Gems, dye and wear are left out. Undo leaves a container with changed contents alone. Redo brings containers back empty.
+  Gems, dye and wear are left out. Undo leaves a container with changed contents alone. Redo restores empty containers.
 - **A Return Beacon works only where the game put it.** Copies and Blueprints leave it out, Cut and Move leave it where it
   is, and Clear and **Remove objects** never take the world's own.
 - **Picking an object up by hand places a fresh one** where you put it down, so an object with items or special settings

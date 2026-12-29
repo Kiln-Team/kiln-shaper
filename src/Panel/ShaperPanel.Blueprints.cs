@@ -1231,9 +1231,15 @@ public sealed partial class ShaperPanel
             bool bring = includeProps;
             if (CardRows.Switch(ui, k, ChipLabel(ShaperLocale.Get("panel.copy.bring_props"), "blueprints.objects"), ref bring)) SetBlueprintObjects(bring);
         }
+        if (session.Grant.RequireMaterials)
+        {
+            bool omit = leaveOut;
+            if (CardRows.Switch(ui, k, ChipLabel(ShaperLocale.Get("panel.copy.leave_out"), "blueprints.leaveout"), ref omit, beside: objects))
+                SetBlueprintLeaveOut(omit);
+        }
         if (!BlueprintOffersProtected) return;
         bool on = BlueprintIncludesProtected;
-        if (CardRows.Switch(ui, k, ChipLabel(ShaperLocale.Get("panel.options.include_protected"), "blueprints.protected"), ref on, beside: objects)) SetBlueprintProtected(on);
+        if (CardRows.Switch(ui, k, ChipLabel(ShaperLocale.Get("panel.options.include_protected"), "blueprints.protected"), ref on, beside: objects || session.Grant.RequireMaterials)) SetBlueprintProtected(on);
         if (ui.LastItem.Hovered) Hint(ShaperLocale.Get("panel.options.include_protected_once"));
     }
 
@@ -1308,6 +1314,16 @@ public sealed partial class ShaperPanel
     /// <summary>Whether this card shows "Bring its objects along": only once it is off. It is the Paste card's switch, and a
     /// Blueprint is placed by it too: off and out of sight, a Blueprint came without its objects and nothing told why.</summary>
     internal bool BlueprintShowsObjects { get { lock (gate) return blueprintObjectsRow |= !includeProps; } }
+
+    internal void SetBlueprintLeaveOut(bool omit)
+    {
+        lock (gate)
+        {
+            if (leaveOut == omit) return;
+            leaveOut = omit;
+            if (job?.Id == "blueprints" && armedTool is PanelTool && placedName is { } name) HoldPlace(name, close: false);
+        }
+    }
 
     internal void SetBlueprintObjects(bool bring)
     {

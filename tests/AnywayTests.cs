@@ -354,6 +354,23 @@ public sealed class AnywayTests
         Assert.Equal("paste", r.Last.Op);
     }
 
+    [Fact]
+    public void Leave_out_applies_to_the_blueprint_in_hand_only_while_paying()
+    {
+        using var r = new Rig(card: "blueprints");
+        r.Session.Grant = r.Session.Grant with { RequireMaterials = true };
+        r.Session.GrantChange(); r.Panel.Tick();
+        HoldBlueprint(r);
+        r.Panel.SetBlueprintLeaveOut(true); r.Panel.Tick();
+        Click(r);
+        Assert.Equal("1", r.Last.Args.Get("leaveout"));
+        r.Session.Grant = r.Session.Grant with { RequireMaterials = false };
+        r.Session.GrantChange(); r.Panel.Tick();
+        HoldBlueprint(r);
+        Click(r);
+        Assert.Null(r.Last.Args.Get("leaveout"));
+    }
+
     // The Paste card's "Bring its objects along" counts for a blueprint too, and its card didn't show it.
     [Fact]
     public void Objects_switched_off_show_on_the_blueprints_card_and_go_back_on_for_the_one_in_hand()

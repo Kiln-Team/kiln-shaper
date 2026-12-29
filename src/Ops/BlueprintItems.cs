@@ -38,6 +38,9 @@ internal static class BlueprintItems
         IReadOnlyList<PropRecord> props, bool saving = false)
     {
         if (props.Count == 0) return ([], "");
+        if (!saving && !props.Any(p => p.OwnGuid != Guid.Empty || p.Pickup?.ItemGuid is { } id && id != Guid.Empty ||
+            p.Contents is { Count: > 0 } held && held[0].ItemGuid != Guid.Empty))
+            return (props as PropRecord[] ?? props.ToArray(), "");
         var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx));
         var result = new List<PropRecord>(props.Count);
         long missed = 0;
@@ -90,8 +93,8 @@ internal static class BlueprintItems
                 }
             result.Add(p with { ItemId = own, OwnGuid = ownGuid, Contents = contents });
         }
-        string note = missed == 0 ? "" : " " + ShaperLocale.In(ctx.Language,
-            missed == 1 ? "ops.contents.unknown_one" : "ops.contents.unknown_other", missed);
+        string note = missed == 0 ? "" : " " + (missed == 1 ? ShaperLocale.In(ctx.Language, "ops.contents.unknown_one", missed)
+            : ShaperLocale.In(ctx.Language, "ops.contents.unknown_other", missed));
         return (result.ToArray(), note);
     }
 

@@ -19,8 +19,8 @@ internal sealed class PasteItems : IAsyncDisposable
     private readonly List<PropRecord?> selected = [];
     public MaterialEvaluation Total { get; private set; }
     public long Omitted { get; private set; }
-    public string Note => Omitted == 0 ? "" : " " + ShaperLocale.In(ctx.Language,
-        Omitted == 1 ? "ops.cost.omitted_one" : "ops.cost.omitted_other", Omitted);
+    public string Note => Omitted == 0 ? "" : " " + (Omitted == 1 ? ShaperLocale.In(ctx.Language, "ops.cost.omitted_one", Omitted)
+        : ShaperLocale.In(ctx.Language, "ops.cost.omitted_other", Omitted));
     public PropRecord[] Placing => [.. selected.OfType<PropRecord>()];
 
     public CellClipboard Filter(CellClipboard source)
@@ -48,7 +48,7 @@ internal sealed class PasteItems : IAsyncDisposable
         var all = blocks.Requirements.ToDictionary(r => r.Item.Value);
         var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx));
         bool omit = allowOmissions && ClipboardArgs.Bool(ctx.Args, "leaveout", false);
-        var gearIds = new HashSet<uint>();
+        var gearNeeds = new Dictionary<uint, int>();
         void Add(uint id, int count, string? label = null)
         {
             if (id is 0 or uint.MaxValue) return;
@@ -71,7 +71,7 @@ internal sealed class PasteItems : IAsyncDisposable
             {
                 await pace.Step();
                 Add(s.Item, s.Count);
-                if (s.Gear is not null) gearIds.Add(s.Item);
+                if (s.Gear is not null) gearNeeds[s.Item] = checked(gearNeeds.GetValueOrDefault(s.Item) + s.Count);
             }
         }
         if (all.Count == 0 || blocks.Error is not null) return bill;
@@ -81,29 +81,31 @@ internal sealed class PasteItems : IAsyncDisposable
             return bill;
         }
         // ItemCosts only takes stacks. A piece of equipment is moved intact with both slots checked.
-        if (gearIds.Count > 0)
+        if (gearNeeds.Count > 0)
             foreach (var source in bank.GearSources(ctx.Caller.Player, box, ctx.Grant.Admin))
             {
                 uint id = source.Slot.Item.Value;
-                if (!gearIds.Contains(id)) continue;
+                if (!gearNeeds.ContainsKey(id)) continue;
                 if (!bill.gear.TryGetValue(id, out var queue)) bill.gear[id] = queue = new();
                 queue.Enqueue(source);
             }
-        var stock = bank.CheckStock(ctx.Caller.Player, box, ctx.Grant.Admin, [.. all.Values.Where(r => !gearIds.Contains(r.Item.Value))]);
+        var stackNeeds = all.Values.Select(r => r with { Required = r.Required - gearNeeds.GetValueOrDefault(r.Item.Value) })
+            .Where(r => r.Required > 0).ToArray();
+        var stock = bank.CheckStock(ctx.Caller.Player, box, ctx.Grant.Admin, stackNeeds);
         var missing = stock.Missing.ToList();
-        foreach (uint id in gearIds)
+        var gearStock = new Dictionary<uint, int>();
+        foreach (var (id, required) in gearNeeds)
         {
-            var r = all[id];
-            long count = bill.gear.GetValueOrDefault(id)?.Count ?? 0;
-            if (count < r.Required) missing.Add(new(0, r.Item, r.Name, r.Required, count));
+            int count = gearStock[id] = bill.gear.GetValueOrDefault(id)?.Count ?? 0;
+            if (count < required) missing.Add(new(0, new(id), all[id].Name, required, count));
         }
         if (!blocks.Ok || !omit && missing.Count > 0 || !stock.Ok && stock.Missing.Count == 0)
         {
             bill.Total = new(false, false, [.. all.Values], missing);
             return bill;
         }
-        var have = all.ToDictionary(x => x.Key, x => x.Value.Required);
-        foreach (var m in missing) have[m.Item.Value] = m.Available;
+        var have = stackNeeds.ToDictionary(r => r.Item.Value, r => r.Required);
+        foreach (var m in stock.Missing) have[m.Item.Value] = m.Available;
         foreach (var r in blocks.Requirements) have[r.Item.Value] -= r.Required;
         var used = new Dictionary<uint, long>();
         int Reserve(uint id, int count)
@@ -134,6 +136,17 @@ internal sealed class PasteItems : IAsyncDisposable
                 List<StoredItem> held = [];
                 foreach (var s in contents)
                 {
+                    if (s.Gear is not null)
+                    {
+                        if (gearStock[s.Item] > 0)
+                        {
+                            gearStock[s.Item]--;
+                            held.Add(s);
+                            used[s.Item] = used.GetValueOrDefault(s.Item) + 1;
+                        }
+                        else bill.Omitted++;
+                        continue;
+                    }
                     int count = Reserve(s.Item, s.Count);
                     if (count > 0) held.Add(s with { Count = count });
                 }
@@ -144,7 +157,8 @@ internal sealed class PasteItems : IAsyncDisposable
         foreach (var (id, count) in used)
         {
             combined[id] = all[id] with { Required = checked(count + (combined.GetValueOrDefault(id)?.Required ?? 0)) };
-            if (!gearIds.Contains(id)) bill.unused[id] = count;
+            long moved = (bill.gear.GetValueOrDefault(id)?.Count ?? 0) - gearStock.GetValueOrDefault(id);
+            if (count > moved) bill.unused[id] = count - moved;
         }
         bill.Total = new(combined.Count == 0, true, [.. combined.Values], []);
         if (bill.unused.Count > 0)

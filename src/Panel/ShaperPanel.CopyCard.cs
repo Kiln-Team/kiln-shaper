@@ -92,6 +92,7 @@ public sealed partial class ShaperPanel
         // a copy fitted to the ground has its own rule for what is in the way
         if (!siteFit) DrawReplaces(ui, k);
         OptionSwitch(ui, "copy.objects", ShaperLocale.Get("panel.copy.bring_props"), ref includeProps);
+        if (session.Grant.RequireMaterials) OptionSwitch(ui, "copy.leaveout", ShaperLocale.Get("panel.copy.leave_out"), ref leaveOut);
         bool fit = siteFit;
         if (Switch(ui, ChipLabel(ShaperLocale.Get("panel.copy.fit_ground"), "copy.site"), ref fit)) SetSiteFit(fit);
         if (!siteFit && Pointed(k, ui.LastItem)) Hint(ShaperLocale.Get("panel.blueprints.fit_ground_hint"));

@@ -703,6 +703,14 @@ internal sealed class KilnMaterialBank(IShaperWorld world, Action<string>? log =
         }
     }
 
+    // The inventory filled up while the edit ran. Only a definite shortfall goes on the existing return list.
+    private bool OweRemainder(Payer payer, ItemId item, long count)
+    {
+        if (payer.SteamId == 0 || count <= 0 || !Owe(payer.SteamId, new() { [item.Value] = count })) return false;
+        Debts++;
+        return true;
+    }
+
     public long Debts { get; private set; }
 
     private bool Owe(ulong steamId, Dictionary<uint, long> items)
@@ -801,6 +809,7 @@ internal sealed class KilnMaterialBank(IShaperWorld world, Action<string>? log =
                 return (0, r.Taken);
             }
             int got = back.Committed ? back.Taken : 0;
+            if (back.Refusal == CostRefusal.NoRoom && OweRemainder(payer, r.Item, r.Taken - got)) return (r.Taken, 0);
             return (got, got < r.Taken ? r.Taken - got : 0);
         }
         catch (Exception e) when (e is KilnUnavailableException or InvalidOperationException or ArgumentException)
@@ -819,6 +828,7 @@ internal sealed class KilnMaterialBank(IShaperWorld world, Action<string>? log =
         {
             var given = await api.GiveItemsAsync(owner, item, count, slot);
             int got = given.Succeeded ? given.Done : 0;
+            if (given.Status is ItemsStatus.NoRoom or ItemsStatus.Partial && OweRemainder(payer, item, count - got)) return (count, 0);
             return (got, got < count ? count - got : 0);
         }
         catch (Exception e) when (e is KilnUnavailableException or InvalidOperationException)

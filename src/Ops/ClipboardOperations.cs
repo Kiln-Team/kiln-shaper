@@ -55,7 +55,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
     public override string Usage => Id switch
     {
         "rotate" => "rotate <90|180|270>", "flip" => "flip [east-west|north-south|up-down]",
-        "stack" => "stack <count> [direction] [props=no]", "move" => "move <cells> [direction] [props=no] [confirm]",
+        "stack" => "stack <count> [direction] [props=no] [leaveout=yes]", "move" => "move <cells> [direction] [props=no]",
         "paste" => "paste [leaveout=yes] [merge=yes] [air=yes] [props=no] [at=<x,y,z in cells> | x=<metres> y=<metres> z=<metres>] [dx=0 dy=0 dz=0]",
         "cut" => "cut [props=no] [hold=x,y,z] [confirm]", "copy" => "copy [props=no] [hold=x,y,z]", _ => Id + " [props=no]",
     };
@@ -118,7 +118,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             var footprint = new OperationFootprint(prepared.Footprint, prepared.ReadBox.Count)
             {
                 Takes = OnTop.OncePlanned,
-                HandlesContents = prepared.Action == "move" || prepared.Action == "cut" && AreaObjects.Confirmed(ctx)
+                HandlesContents = prepared.Action is "move" or "stack" || prepared.Action == "cut" && AreaObjects.Confirmed(ctx)
                     ? prepared.Originals.ToHashSet().Contains : null,
                 Scope = prepared.Places is { } places ? new FootprintScope(places, 1) : null,
             };
@@ -522,6 +522,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         var placing = new List<Func<BuildOptions, ObjectCall>>(w.Placing.Count);
         var carrying = new Dictionary<EntityId, PropRecord>();
         var originals = w.Originals.ToDictionary(p => (ulong)p.Entity.Value);
+        var cut = confirmed ? w.Edit!.PropsToRemove.ToDictionary(p => p.SourceId, p => p.Contents) : null;
         // A move's two lists are in source order, even when placement later goes from the ground up.
         foreach (var (p, i) in w.Placing.Select((p, i) => (p, i)).OrderBy(t => t.p.Position.Y))
         {
@@ -553,11 +554,13 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             }
             removing.Add(options =>
             {
-                if (Props.Get(entity) != was || !confirmed && Props.ItemsInside(entity) is not 0)
+                var captured = cut?.GetValueOrDefault(entity.Value);
+                if (Props.Get(entity) != was || (captured is null ? Props.ItemsInside(entity) is not 0 :
+                    Props.Contents(entity) is not { } now || !now.SequenceEqual(captured)))
                     return ObjectCall.Fail(ShaperLocale.In(ctx.Language, "ops.clipboard.object_changed"));
                 // s8-1218: without confirm, Kiln 32.18 checks for items right at the removal and keeps a filled object; a
                 // cut or move goes whole, so that stops it.
-                var r = Props.TryRemove(entity, options, keepFilled: !confirmed);
+                var r = Props.TryRemove(entity, options, keepFilled: captured is null);
                 if (r == PropRemoval.Removed) return ObjectCall.Ok;
                 if (r is not (PropRemoval.HoldsItems or PropRemoval.ItemsUnreadable)) return ObjectCall.Fail(ShaperLocale.In(ctx.Language, "ops.objects.remove_failed"));
                 goAhead = AreaObjects.GoAheadLine(ctx);

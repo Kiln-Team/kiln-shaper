@@ -245,9 +245,11 @@ internal sealed class ShaperServer : IShaperReplies, IDisposable
         if (protocol != ShaperProtocol.Version)
             return new ShaperWelcome(ShaperProtocol.Version, ShaperGrant.None with { Text = ShaperProtocol.MismatchIn(LanguageOf(player)) });
         var world = Services.World;
+        var grant = Pipeline.Grant(player);
+        if (grant.RequireMaterials && Services.Materials.CostMultiplier(player) <= 0) grant = grant with { RequireMaterials = false };
         return world.Available
-            ? new ShaperWelcome(ShaperProtocol.Version, Pipeline.Grant(player), world.CellSize, world.Origin)
-            : new ShaperWelcome(ShaperProtocol.Version, Pipeline.Grant(player));
+            ? new ShaperWelcome(ShaperProtocol.Version, grant, world.CellSize, world.Origin)
+            : new ShaperWelcome(ShaperProtocol.Version, grant);
     }
 
     private async Task Answer(ShaperCaller caller, ShaperRequest request)

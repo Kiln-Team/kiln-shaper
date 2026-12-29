@@ -832,6 +832,7 @@ public sealed class SitePlacementTests
         bank.Unlocked[Wood] = true;
         bank.Stock[Wood] = 200;
 
+        bank.Stock[101] = bank.Stock[103] = 1;
         var f = new SiteFixture(bank);
         f.Settings.RequireMaterials = true;
         f.Settings.AdminsBuildFree = false;
@@ -871,6 +872,8 @@ public sealed class SitePlacementTests
         Assert.False(partialOkLoot.Ok);
         Assert.Contains(placedLootId, f.Props.SuppressedLoot);
         Assert.Equal(888L, partialOkLoot.JournalId);
+        Assert.Equal(0, bank.Stock[103]);
+        Assert.Equal(1, bank.Stock[101]);
     }
 
     [Fact]
@@ -1181,6 +1184,7 @@ public sealed class SitePlacementTests
         bank.Stock[Wood] = 500;
         bank.Stock[Stone] = 500;
 
+        bank.Stock[103] = 1;
         var f = new SiteFixture(bank);
         f.Settings.RequireMaterials = true;
         f.Settings.AdminsBuildFree = false;
@@ -1210,6 +1214,7 @@ public sealed class SitePlacementTests
         Assert.Equal(777, commit.JournalId); // Rollback unavailable -> caller still gets JournalId to undo!
         Assert.Equal(2, commit.CellsChanged);
         Assert.Contains(placedLoot, f.Props.SuppressLootCalls); // SuppressRandomLoot WAS attempted even on partial !applied.Ok!
+        Assert.Equal(0, bank.Stock[103]);
         Assert.Equal(498, bank.Stock[Wood]); // Only the 2 written wood blocks stay charged; rest refunded!
         Assert.Equal(500, bank.Stock[Stone]); // 0 stone written -> 100% stone refunded!
     }
@@ -1308,6 +1313,9 @@ public sealed class SitePlacementTests
         public Dictionary<byte, bool> Unlocked { get; } = [];
         public Dictionary<byte, long> Stock { get; } = [];
 
+        // The furniture in this fixture uses ids 101 to 103, distinct from its block numbers.
+        private static byte Key(MaterialRequirement r) => r.Material == 0 ? checked((byte)r.Item.Value) : r.Material;
+
         public double CostMultiplier(EntityId player) => 1.0;
         public IReadOnlyDictionary<byte, bool?> CheckUnlocks(EntityId player, IReadOnlyCollection<byte> materials) =>
             materials.ToDictionary(m => m, m => Unlocked.TryGetValue(m, out var ok) ? (bool?)ok : false);
@@ -1324,7 +1332,7 @@ public sealed class SitePlacementTests
             var missing = new List<MaterialShortage>();
             foreach (var r in requirements)
             {
-                long have = Stock.GetValueOrDefault(r.Material);
+                long have = Stock.GetValueOrDefault(Key(r));
                 if (have < r.Required) missing.Add(new(r.Material, r.Item, r.Name, r.Required, have));
             }
             return new(missing.Count == 0, missing);
@@ -1334,11 +1342,11 @@ public sealed class SitePlacementTests
         {
             var check = CheckStock(player, box, admin, requirements);
             if (!check.Ok) return Task.FromResult(MaterialChargeOutcome.Short(check.Missing));
-            foreach (var r in requirements) Stock[r.Material] -= r.Required;
+            foreach (var r in requirements) Stock[Key(r)] -= r.Required;
             var payment = new MaterialPayment(requirements, () =>
             {
                 long total = 0;
-                foreach (var r in requirements) { Stock[r.Material] = Stock.GetValueOrDefault(r.Material) + r.Required; total += r.Required; }
+                foreach (var r in requirements) { Stock[Key(r)] = Stock.GetValueOrDefault(Key(r)) + r.Required; total += r.Required; }
                 return Task.FromResult(new MaterialRefundOutcome(true, total, 0));
             }, excessByItem =>
             {
@@ -1346,7 +1354,7 @@ public sealed class SitePlacementTests
                 foreach (var r in requirements)
                 {
                     if (!excessByItem.TryGetValue(r.Item.Value, out long back) || back <= 0) continue;
-                    Stock[r.Material] = Stock.GetValueOrDefault(r.Material) + back;
+                    Stock[Key(r)] = Stock.GetValueOrDefault(Key(r)) + back;
                     total += back;
                 }
                 return Task.FromResult(new MaterialRefundOutcome(true, total, 0));

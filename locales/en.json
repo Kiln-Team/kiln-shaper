@@ -618,6 +618,7 @@
       "fit_ground": "Fit it to the ground",
       "line_up": "Line up with the last piece",
       "line_up_hint": "Point beside the last piece to set the next one right next to it, or at it to set it on top.",
+      "leave_out": "Leave out what I don't have",
       "bring_props": "Bring its objects along",
       "where_copied": "Back where it was copied",
       // a button on the Paste page
@@ -1953,7 +1954,8 @@
         "set": "/sh set air also removes the objects in the area: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups. Add props=no to keep them. A chest or station with items stays unless you add confirm: its items go with it, and undo brings the items back.",
         "clearcube": "Clears the ground, blocks and objects inside the cube (props=no keeps the objects; chests with items stay unless you add confirm).",
         "excavate": "Clearing all (the default) also removes the objects in the area: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups. ground or blocks leave them, and so does props=no. A chest or station with items stays unless you add confirm: its items go with it, and undo brings the items back.",
-        "cut": "Objects come along: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups, each at its own spot, turn and size. Add props=no to leave them. A chest or station with items stays unless you add confirm: it comes along empty, and undo brings its items back.",
+        "cut": "Cut keeps the contents of containers in your copy. Add confirm to take full containers, or props=no to leave all objects.",
+        "move": "Move takes containers along with their contents. Add props=no to leave all objects.",
         "copy": "Objects come along: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups, each at its own spot, turn and size. Add props=no to leave them out. Containers keep their contents.",
         "prop_move": "Works on every object, not only the Props list: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups. Flame Altars and objects with special settings stay where they are. A chest or station with items stays unless you add confirm: its items go with it, and undo brings the items back.",
         "prop_duplicate": "Works on every object, not only the Props list: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups, each at its own size. Containers keep their contents.",
@@ -2422,7 +2424,7 @@
     },
     "move": {
       "name": "Move",
-      "usage": "move <cells> [direction] [props=no] [confirm]"
+      "usage": "move <cells> [direction] [props=no]"
     },
     "outline": {
       "name": "Outline",
@@ -2450,7 +2452,7 @@
     },
     "paste": {
       "name": "Paste",
-      "usage": "paste [merge=yes] [air=yes] [props=no] [at=<x,y,z in cells> | x=<metres> y=<metres> z=<metres>] [dx=0 dy=0 dz=0]"
+      "usage": "paste [leaveout=yes] [merge=yes] [air=yes] [props=no] [at=<x,y,z in cells> | x=<metres> y=<metres> z=<metres>] [dx=0 dy=0 dz=0]"
     },
     "polygon": {
       "name": "Outline",
@@ -2704,7 +2706,7 @@
     },
     "stack": {
       "name": "Repeat",
-      "usage": "stack <count> [direction] [props=no]"
+      "usage": "stack <count> [direction] [props=no] [leaveout=yes]"
     },
     "cost": {
       // {0} item display name, {1} required count
@@ -2713,6 +2715,9 @@
       "short_item": "{0} (need {1:N0}, have {2:N0}, short {3:N0})",
       // {0} number of additional items not listed
       "more": "+{0:N0} more",
+      // {0} how many items were left out
+      "omitted_one": "Left out {0:N0} item.",
+      "omitted_other": "Left out {0:N0} items.",
       // {0} formatted list of required items
       "preview_ready": "Materials: {0} (in bag / Magic chests).",
       // {0} formatted list of missing items

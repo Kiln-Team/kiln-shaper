@@ -26,7 +26,7 @@ internal static class ContainerItems
     }
 
     // Journal ids belong to one server session. Drop snapshots when their entries fall out of history.
-    private static readonly ConditionalWeakTable<ShaperServices, Dictionary<long, Entry>> Pasted = new();
+    private static readonly ConditionalWeakTable<PlayerShaperState, Dictionary<long, Entry>> Pasted = new();
 
     public static uint OwnItem(uint item) => item == 0 ? uint.MaxValue : item;
 
@@ -59,9 +59,9 @@ internal static class ContainerItems
         if (placed.Count == 0 || purchase is null && MaterialCostGate.IsActive(ctx)) return "";
         var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx), throwOnCancel: false);
         Entry? entry = null;
-        if (purchase is null && ctx.Services is { } services && journal != 0)
+        if (purchase is null && journal != 0)
         {
-            var entries = Pasted.GetOrCreateValue(services);
+            var entries = Pasted.GetOrCreateValue(ctx.State);
             string owner = ctx.State.HistoryOwner;
             var kept = ctx.World.History(owner).Select(e => e.JournalId).ToHashSet();
             foreach (var old in entries.Where(p => p.Value.Owner == owner && !kept.Contains(p.Key)).ToArray()) entries.Remove(old.Key);
@@ -144,14 +144,20 @@ internal static class ContainerItems
         {
             if (!removed)
                 while (moved > 0 && world.Get(source.Entity) == source && world.Get(destination.Entity) == destination)
-                    _ = await world.Transfer(destination.Entity, source.Entity, slots[--moved]);
+                {
+                    var original = slots[--moved];
+                    // Moving gear changes its move mark. Re-read that same instance for the reverse transfer.
+                    var current = world.Slots(destination.Entity)?.FirstOrDefault(s => s.Slot == original.Slot);
+                    if (current is not null && current == (original with { MoveMark = current.MoveMark }))
+                        _ = await world.Transfer(destination.Entity, source.Entity, current);
+                }
         }
     }
 
     // Let the ordinary guard see other full containers. TakeBackAsync checks our slots again just before each take.
     public static Func<PlacedProp, bool>? ForUndo(OperationContext ctx, long journal)
     {
-        if (ctx.Services is not { } services || !Pasted.TryGetValue(services, out var entries) ||
+        if (!Pasted.TryGetValue(ctx.State, out var entries) ||
             !entries.TryGetValue(journal, out var entry) || entry.Owner != ctx.State.HistoryOwner) return null;
         var placed = entry.Containers.ToDictionary(c => c.Prop.Entity);
         return p => placed.TryGetValue(p.Entity, out var container) && p == container.Prop &&
@@ -161,7 +167,7 @@ internal static class ContainerItems
     /// <summary>Only take back untouched stacks. Kiln leaves a changed container in place and says why.</summary>
     public static async Task TakeBackAsync(OperationContext ctx, long journal)
     {
-        if (ctx.Services is not { } services || !Pasted.TryGetValue(services, out var entries) || !entries.TryGetValue(journal, out var entry)) return;
+        if (!Pasted.TryGetValue(ctx.State, out var entries) || !entries.TryGetValue(journal, out var entry)) return;
         var world = entry.World;
         var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx), throwOnCancel: false);
         foreach (var filled in entry.Containers)
@@ -187,6 +193,6 @@ internal static class ContainerItems
         entry.Containers.Clear();
     }
 
-    public static bool CameBackEmpty(ShaperServices? services, long journal) =>
-        services is not null && Pasted.TryGetValue(services, out var entries) && entries.TryGetValue(journal, out var entry) && entry.Emptied;
+    public static bool CameBackEmpty(PlayerShaperState state, long journal) =>
+        Pasted.TryGetValue(state, out var entries) && entries.TryGetValue(journal, out var entry) && entry.Emptied;
 }

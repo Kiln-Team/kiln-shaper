@@ -22,15 +22,13 @@ public sealed class Kiln3218UndoTests
         Assert.DoesNotContain("back empty", help);
     }
 
-    [Theory]
-    [InlineData("cut")]
-    [InlineData("move")]
-    public void Cut_and_move_help_keep_the_confirm_gate_and_say_undo_brings_the_items_back(string op)
+    [Fact]
+    public void Cut_asks_before_taking_the_contents_and_move_carries_them()
     {
-        string help = HelpOperation.ObjectHelp(op)!;
-        Assert.Contains("A chest or station with items stays unless you add confirm", help);
-        Assert.Contains("undo brings its items back", help);
-        Assert.DoesNotContain("destroyed", help);
+        Assert.Contains("confirm", HelpOperation.ObjectHelp("cut")!);
+        Assert.Contains("contents", HelpOperation.ObjectHelp("cut")!);
+        Assert.Contains("contents", HelpOperation.ObjectHelp("move")!);
+        Assert.DoesNotContain("confirm", HelpOperation.ObjectHelp("move")!);
     }
 
     [Fact]

@@ -31,6 +31,7 @@ public sealed partial class ShaperPanel
     private bool useSelectionSize;
     private byte material;
     private string materialSearch = "", brushFalloff = "none";
+    private bool leaveOut;
     private bool temporary, includeAir = true, includeProps = true, merge, includeProtected, maskSurface, maskSolid, maskAir;
     private bool protectedForBrush; // includeProtected was last turned with a brush on the card: it stays on for that brush and the next
     private string maskCategory = "All";
@@ -564,6 +565,7 @@ public sealed partial class ShaperPanel
             p[ShaperToolIds.Strength] = "0";
         }
         if (v.Op == "paste") AppendSiteDraftParameters(p);
+        if (v.Op == "paste" && session.Grant.RequireMaterials && leaveOut) p["leaveout"] = "1";
         if (v.Op == "wedge") AddWedgeParameters(p, KindOf(v));
         if (v.Op == "arch") AddArchParameters(p, KindOf(v));
         AddMarkedHeights(p, v);

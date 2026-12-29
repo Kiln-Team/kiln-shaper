@@ -7,6 +7,9 @@
 
 - Blueprints and share codes save these items too. Older versions open the building without its items.
 
+- Survival pastes and repeats charge for furniture and items from your bag and linked Magic chests.
+  Choose **Leave out what I don't have** to place what you can afford. Blocks are still required in full.
+
 ## 1.15.2 — Copies that bring everything along, and moving them one cell at a time
 
 Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.

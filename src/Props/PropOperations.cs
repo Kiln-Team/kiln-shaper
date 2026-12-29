@@ -120,6 +120,28 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
         if (!plans.TryGetValue(context, out var plan))
             return OperationOutcome.Refused(RefusalCode.BadArguments, ShaperLocale.In(language, "props.refusals.no_plan"));
         plans.Remove(context);
+        var contents = new Dictionary<EntityId, IReadOnlyList<StoredItem>>();
+        int unread = 0;
+        if (Id == "prop-duplicate" && (!context.PreviewOnly || MaterialCostGate.IsActive(context)))
+        {
+            var read = new CellIo.Pacer(context, CellIo.ObjectsPerTick(context));
+            foreach (var change in plan.Changes)
+            {
+                await read.Step();
+                if (change.Before is not { } original || Props.ItemsInside(original.Entity) is 0) continue;
+                if (Props.Contents(original.Entity) is { Count: > 0 } held) contents[original.Entity] = held;
+                else unread++;
+            }
+        }
+        await using var purchase = Id == "prop-duplicate" && MaterialCostGate.IsActive(context)
+            ? await PasteItems.Plan(context, Props, plan.Changes.Select(c =>
+                new PropRecord(c.Template!.Id, default, ItemId: c.Before!.ItemId) { Contents = contents.GetValueOrDefault(c.Before.Entity) }).ToArray(),
+                MaterialEvaluation.FreeResult, plan.Footprint.Box!.Value, allowOmissions: false) : null;
+        if (purchase is not null)
+        {
+            var priced = purchase.Placing;
+            plan = plan with { Changes = plan.Changes.Select((c, i) => c with { UsedItem = ContainerItems.OwnItem(priced[i].ItemId) }).ToArray() };
+        }
         if (context.PreviewOnly)
         {
             context.Cancel.ThrowIfCancellationRequested(); // replaced meanwhile: the plan kept is the newer preview's
@@ -157,6 +179,7 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
                     .Set("prop.qx", change.Rotation.X).Set("prop.qy", change.Rotation.Y)
                     .Set("prop.qz", change.Rotation.Z).Set("prop.qw", change.Rotation.W);
             }
+            if (purchase is not null) outside += MaterialCostGate.PreviewNote(context, purchase.Total, data);
             if (plan.Held is { } held)
             {
                 data.Set("held", held.Token);
@@ -178,9 +201,7 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
         // Revalidate catalog exclusions and identities after planning; never silently edit a changed/reused entity.
         // prop-hands: a hands-on put-down never takes confirm: a fresh put-down only ever moves an empty object.
         // PERF-6: checked at the pace of an area edit's objects (CellIo.Pacer).
-        var contents = new Dictionary<EntityId, IReadOnlyList<StoredItem>>();
         var filling = new List<(EntityId Entity, IReadOnlyList<StoredItem> Contents)>();
-        int unread = 0;
         bool removes = Id == "prop-delete";
         var attached = new List<EntityId?>(removes ? plan.Changes.Length : 0);
         bool confirmed = plan.Held is null && AreaObjects.Confirmed(context);
@@ -199,11 +220,6 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
                 return OperationOutcome.Refused(RefusalCode.WorldRefused, ShaperLocale.In(language, "props.refusals.container_changed"));
             if (Denied(context, change) is { } denied)
                 return denied;
-            if (Id == "prop-duplicate" && change.Before is { } original && Props.ItemsInside(original.Entity) is not 0)
-            {
-                if (Props.Contents(original.Entity) is { Count: > 0 } held) contents[original.Entity] = held;
-                else unread++;
-            }
             if (removes) attached.Add(Props.AttachedTo(change.Before!.Entity));
         }
         // The game soon destroys an object when the one it is attached to goes (RemovalOrder). Removals go over ticks, what is
@@ -216,6 +232,7 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
                 return Unchanged();
             (order, withPrevious) = removals;
         }
+        if (purchase is not null && await purchase.ChargeAsync() is { } shortOfItems) return shortOfItems;
         using var group = context.World.BeginGroup(context.Edit);
         int changed = 0, holds = 0, unreadable = 0, stayed = 0;
         var stand = new List<WorldPosition>(); // where this edit's own objects stand now
@@ -312,17 +329,21 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
                 // Kiln threw in the middle of this object (its world went away, say): never leave the object standing twice.
                 context.Services?.Log($"Shaper {Id} stopped at an object: {e.Message}");
                 if (placed != EntityId.None && !(change.Remove && change.Before is { } original && !Standing(original.Entity)) && !Withdraw(placed, copy, waited))
+                {
+                    purchase?.Spent(change.UsedItem);
                     changed++;
+                }
                 return await FinishFailure(placed == EntityId.None && change.Template is not null
                     ? ShaperLocale.In(language, "props.failed.place") : ShaperLocale.In(language, "props.failed.remove"));
             }
+            if (placed != EntityId.None) purchase?.Spent(change.UsedItem);
             if (change.Before is { } from && contents.TryGetValue(from.Entity, out var items)) filling.Add((placed, items));
             if (placed != EntityId.None) { lastPlaced = placed; stand.Add(change.Position); }
             changed++;
         }
         long committed = group.Commit();
         string outsideBase = OutsideBases.Note(context, stand) + ContainerItems.Unread(language, unread) +
-            await ContainerItems.FillAsync(context, Props, filling, committed);
+            await ContainerItems.FillAsync(context, Props, filling, committed, purchase) + (purchase is null ? "" : await purchase.Settle());
         string itemsNote = AreaObjects.ItemsNote(context, holds, unreadable);
         if (plan.Held is { } put)
         {
@@ -384,6 +405,7 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
         bool DropEarly(int at)
         {
             if (!early.Remove(at, out var chest) || Withdraw(chest.Placed, chest.Copy, waited)) return true;
+            purchase?.Spent(plan.Changes[at].UsedItem);
             changed++;
             return false;
         }
@@ -564,7 +586,7 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
                 PropGeometry.Validate(target);
                 var rotation = Id == "prop-rotate" ? Quaternion.Normalize(turn * prop.Rotation) : prop.Rotation;
 
-                uint item = Id == "prop-duplicate" && MaterialCostGate.IsActive(c) ? uint.MaxValue : ContainerItems.OwnItem(prop.ItemId);
+                uint item = ContainerItems.OwnItem(prop.ItemId);
                 changes.Add(new(prop, Id == "prop-delete" ? null : template, target, rotation, item, Id != "prop-duplicate",
                     Id == "prop-duplicate" && (Props.IdentityState(prop.Entity) & PropIdentityState.LootChest) != 0, scale));
             }
@@ -715,7 +737,7 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
             : PropScales.Keep(prop.Scale, Props.ScaleAvailable, ShaperLocale.In(language, "props.hands.stretched_put"),
                 ShaperLocale.In(language, "props.hands.resized"));
 
-        uint item = copy && MaterialCostGate.IsActive(c) ? uint.MaxValue : ContainerItems.OwnItem(prop.ItemId);
+        uint item = ContainerItems.OwnItem(prop.ItemId);
         var change = new Change(prop, template, target, rotation, item, Remove: !copy && !inPlace,
             PlainChestCopy: copy && (Props.IdentityState(prop.Entity) & PropIdentityState.LootChest) != 0, Scale: scale) { InPlace = inPlace };
         // s8-1218: Kiln 32.18's undo puts the object back at the size it had, so a move needs no size note.

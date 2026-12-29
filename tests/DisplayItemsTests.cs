@@ -321,6 +321,262 @@ public sealed class DisplayItemsTests
         Assert.Empty(props.Shelves.Holds(made));
     }
 
+    private static SurvivalMaterialCostsTests.FakeMaterialBank Paying(ClipboardFixture f, int copies = 1)
+    {
+        var bank = new SurvivalMaterialCostsTests.FakeMaterialBank();
+        bank.ItemMap[5] = (new(1005), "Stone");
+        bank.Backpack[new(1005)] = 20;
+        bank.Backpack[new(200)] = copies;
+        bank.MagicChests[new(500)] = copies;
+        bank.MagicChests[new(501)] = 5 * copies;
+        f.Services.Materials = bank;
+        f.Settings.RequireMaterials = true;
+        return bank;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Paid_gear_uses_the_owners_piece_or_stays_with_them(bool accepted)
+    {
+        var (f, props) = Setup(Sword);
+        var bank = Paying(f);
+        await Copy(f);
+        var missing = await f.Run("paste", "at=8,0,0");
+        Assert.False(missing.Ok);
+        Assert.Contains("Item502", missing.Text);
+        Assert.Empty(bank.Deductions);
+        var mine = Sword with { Gear = new StoredGear(12, 1) };
+        bank.Gear.Add((new(67), new InventorySlot(new SlotId(1), new(502), 1, new(1000), 12, ItemRarity.Uncommon,
+            InventoryCategory.Generic, 0, true, false, false, 0)));
+        bank.ReceiveGear = (entity, slot) =>
+        {
+            Assert.Equal(Sword.Slot, slot);
+            if (accepted) props.Shelves.Swap(entity, slot, mine);
+            return accepted;
+        };
+        var result = await f.Run("paste", "at=8,0,0");
+        Assert.True(result.Ok, result.Text);
+        Assert.Equal(accepted ? 0 : 1, bank.Gear.Count);
+        var held = props.Shelves.Holds(Assert.Single(Placed(props)));
+        if (accepted) Assert.Equal(mine, Assert.Single(held));
+        else Assert.Empty(held);
+    }
+
+    [Fact]
+    public async Task Canceling_a_repeat_keeps_only_the_furniture_that_stands_charged()
+    {
+        var (f, props) = Setup(Potion, Food);
+        var bank = Paying(f, 3);
+        f.World.Cells.Clear();
+        await f.Select(0, 0, 0, 1, 1, 1);
+        props.Changing = () => f.Pipe.StateOf(ClipboardFixture.Player).Job?.Cancel.Cancel();
+        await f.Run("stack", "3", "east");
+        Assert.Single(Placed(props));
+        Assert.Equal(2, bank.Backpack[new(200)]);
+        Assert.Equal(3, bank.MagicChests[new(500)]);
+        Assert.Equal(15, bank.MagicChests[new(501)]);
+    }
+
+    [Fact]
+    public async Task Competing_pastes_cannot_spend_the_same_stock_twice()
+    {
+        var (first, one) = Setup(Potion);
+        var (second, two) = Setup(Potion);
+        var bank = Paying(first);
+        second.Settings.RequireMaterials = true;
+        second.Services.Materials = bank;
+        await Copy(first);
+        await Copy(second);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var proceed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bank.BeforeCharge = () => { started.SetResult(); return proceed.Task; };
+        var waiting = first.Run("paste", "at=8,0,0");
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            var done = await second.Run("paste", "at=16,0,0");
+            Assert.True(done.Ok, done.Text);
+        }
+        finally { proceed.SetResult(); }
+        Assert.False((await waiting).Ok);
+        Assert.Empty(Placed(one));
+        Assert.Single(Placed(two));
+        Assert.Equal(0, bank.Backpack[new(200)]);
+        Assert.Equal(0, bank.MagicChests[new(500)]);
+        Assert.Equal(19, bank.Backpack[new(1005)]);
+    }
+
+    [Fact]
+    public async Task No_second_charge_for_objects_already_standing()
+    {
+        var (f, props) = Setup(Potion);
+        var bank = Paying(f);
+        await Copy(f);
+        Assert.True((await f.Run("paste", "at=8,0,0")).Ok);
+        var charged = bank.Deductions.Count;
+        var again = await f.Run("paste", "at=8,0,0");
+        Assert.True(again.Ok, again.Text);
+        Assert.Equal(charged, bank.Deductions.Count);
+        Assert.Single(Placed(props));
+    }
+
+    [Fact]
+    public async Task Failure_after_the_first_deduction_restores_the_bag_without_placing_anything()
+    {
+        var (f, props) = Setup(Potion);
+        var bank = Paying(f);
+        bank.FailOnTakeNumber = 2;
+        await Copy(f);
+        Assert.False((await f.Run("paste", "at=8,0,0")).Ok);
+        Assert.Empty(Placed(props));
+        Assert.Equal(1, bank.Backpack[new(200)]);
+        Assert.Single(bank.Refunds);
+        Assert.Equal(20, bank.Backpack[new(1005)]);
+    }
+
+    [Fact]
+    public async Task Survival_previews_all_costs_and_only_scales_blocks()
+    {
+        var (f, props) = Setup(Potion, Food);
+        var bank = Paying(f);
+        bank.Multipliers[ClipboardFixture.Player.Value] = 3;
+        await Copy(f);
+        var preview = await f.RunFlags("paste", RequestFlags.Preview, "at=8,0,0");
+        Assert.True(preview.Ok, preview.Text);
+        foreach (string name in new[] { "Stone", "Item200", "Item500", "Item501" }) Assert.Contains(name, preview.Text);
+        Assert.Empty(bank.Deductions);
+        var paste = await f.Run("paste", "at=8,0,0");
+        Assert.True(paste.Ok, paste.Text);
+        var made = Assert.Single(Placed(props));
+        Assert.Equal(200u, props.Live[made].ItemId);
+        Assert.Equal([Potion, Food], props.Shelves.Holds(made));
+        Assert.Equal(17, bank.Backpack[new(1005)]);
+        Assert.Equal(0, bank.Backpack[new(200)]);
+        Assert.All(bank.MagicChests.Values, v => Assert.Equal(0, v));
+        Assert.False((await f.Run("undo")).Ok);
+        var next = await f.Run("paste", "at=16,0,0");
+        Assert.False(next.Ok);
+        Assert.Contains("Item200", next.Text);
+        Assert.Single(Placed(props));
+        Assert.Equal(17, bank.Backpack[new(1005)]);
+    }
+
+    [Fact]
+    public async Task Survival_skips_missing_furniture_with_its_contents_and_part_of_a_loose_stack()
+    {
+        var (f, props) = Setup(Potion, Food);
+        var bank = Paying(f, 0);
+        bank.Backpack[new(500)] = 2;
+        await props.PutPickup(new(500, 5), new(.4, .25, .4), System.Numerics.Quaternion.Identity);
+        await Copy(f);
+        var result = await f.Run("paste", "at=8,0,0", "leaveout=yes");
+        Assert.True(result.Ok, result.Text);
+        Assert.Contains("Left out 10 items.", result.Text);
+        Assert.Equal(0, bank.Backpack[new(500)]);
+        Assert.Contains(new LooseItem(500, 2), props.Pickups.Values);
+        Assert.Single(props.Live.Values, p => p.Template == CoasterId);
+    }
+
+    [Fact]
+    public async Task Survival_reserves_blocks_first_and_never_leaves_them_out()
+    {
+        var (f, props) = Setup(Food);
+        var bank = Paying(f, 2);
+        bank.ItemMap[5] = (new(501), "Stone");
+        bank.MagicChests[new(501)] = 3;
+        await Copy(f);
+        var paste = await f.Run("paste", "at=8,0,0", "leaveout=yes");
+        Assert.True(paste.Ok, paste.Text);
+        Assert.Equal([Food with { Count = 2 }], props.Shelves.Holds(Assert.Single(Placed(props))));
+        Assert.Equal(0, bank.MagicChests[new(501)]);
+        var shortfall = await f.Run("paste", "at=16,0,0", "leaveout=yes");
+        Assert.False(shortfall.Ok);
+        Assert.Equal(1, bank.Backpack[new(200)]);
+        Assert.Single(Placed(props));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Refused_furniture_or_contents_are_returned_once(bool refusePlace)
+    {
+        var (f, props) = Setup(Potion, Food);
+        f.World.Cells.Clear();
+        var bank = Paying(f);
+        props.RefusePlace = refusePlace;
+        props.Shelves.Refused.Add(501);
+        await Copy(f);
+        var result = await f.Run("paste", "at=8,0,0");
+        Assert.Equal(!refusePlace, result.Ok);
+        Assert.Equal(refusePlace ? 1 : 0, bank.Backpack[new(200)]);
+        Assert.Equal(refusePlace ? 1 : 0, bank.MagicChests[new(500)]);
+        Assert.Equal(5, bank.MagicChests[new(501)]);
+        Assert.Equal(refusePlace ? 7 : 5, bank.Refunds.Sum(x => x.Count));
+    }
+
+    [Theory]
+    [InlineData("stack")]
+    [InlineData("move")]
+    public async Task Repeat_pays_each_time_and_move_takes_its_own_items(string action)
+    {
+        var (f, props) = Setup(Potion, Food);
+        f.World.Cells.Clear();
+        var bank = Paying(f, 2);
+        await f.Select(0, 0, 0, 1, 1, 1);
+        var done = await f.Run(action, "2", "east");
+        Assert.True(done.Ok, done.Text);
+        Assert.Equal(action == "move" ? 0 : 14, bank.Deductions.Sum(x => x.Count));
+        Assert.All(Placed(props), id => Assert.Equal([Potion, Food], props.Shelves.Holds(id)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Creative_and_exempt_admins_keep_the_original_without_an_item(bool admin)
+    {
+        var (f, props) = Setup(Potion);
+        var bank = Paying(f, 0);
+        f.Settings.AdminsBuildFree = admin;
+        bank.Multipliers[ClipboardFixture.Player.Value] = admin ? 1 : 0;
+        await Copy(f);
+        var paste = await f.Run("paste", "at=8,0,0");
+        Assert.True(paste.Ok, paste.Text);
+        Assert.Empty(bank.Deductions);
+        Assert.Equal(uint.MaxValue, props.Placements.Single().Item);
+        Assert.Equal([Potion], props.Shelves.Holds(Assert.Single(Placed(props))));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Fitted_survival_charges_only_what_it_includes(bool chair)
+    {
+        var bank = new SurvivalMaterialCostsTests.FakeMaterialBank();
+        bank.ItemMap[143] = (new(1005), "Wood");
+        bank.ItemMap[2] = (new(1006), "Stone");
+        bank.Backpack[new(1005)] = bank.Backpack[new(1006)] = 500;
+        bank.Backpack[new(101)] = chair ? 1 : 0;
+        bank.MagicChests[new(501)] = 3;
+        var f = new SitePlacementTests.SiteFixture(bank);
+        f.Settings.RequireMaterials = true;
+        f.Props.Shelves.Kinds.Add(SitePropsBackendFake.ChairGuid);
+        f.Props.ItemCounts[new(41)] = 1;
+        f.Props.Shelves.Add(new(41), Food);
+        await f.CopyCottageWithYardApron(includeChair: true);
+        f.FillSlopedGarden(50, 30, 50);
+        var paste = await f.Run("paste", "site=yes", "site.support=perimeter", "site.drop=6", "site.material=2", "at=50,30,50", "leaveout=yes");
+        Assert.True(paste.Ok, paste.Text);
+        Assert.Equal(0, bank.Backpack[new(101)]);
+        Assert.Equal(chair ? 0 : 3, bank.MagicChests[new(501)]);
+        if (chair)
+        {
+            var made = Assert.Single(f.Props.Live.Keys, k => k.Value != 41);
+            Assert.Equal(101u, f.Props.Live[made].ItemId);
+            Assert.Equal([Food with { Count = 3 }], f.Props.Shelves.Holds(made));
+        }
+    }
+
     [Fact]
     public async Task A_paste_fitted_to_the_ground_fills_its_displays()
     {

@@ -128,7 +128,7 @@ public abstract class HistoryStepOperation : ShaperOperation
             }
             if (step is null) break;
             done.Add(step);
-            emptyAgain |= Forward && Props.ContainerItems.CameBackEmpty(ctx.Services, next.JournalId);
+            emptyAgain |= Forward && Props.ContainerItems.CameBackEmpty(ctx.State, next.JournalId);
             if (!step.Complete && step.CellsRestored == 0) break;
         }
         if (done.Count == 0)

@@ -462,7 +462,9 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
             if (!gave.Succeeded || gave.Done <= 0) return null;
             // A successful give counts even if the slot has changed before readback. Never claim a replacement.
             var made = gave.Changes.FirstOrDefault(c => c.Slot == inside.Slots[item.Slot].Slot);
-            var now = Slots(entity)?.FirstOrDefault(s => s.Slot == item.Slot && s.Item == item.Item && s.Count == gave.Done);
+            StoredSlot? now = null;
+            try { now = Slots(entity)?.FirstOrDefault(s => s.Slot == item.Slot && s.Item == item.Item && s.Count == gave.Done); }
+            catch (Exception e) when (e is KilnUnavailableException or InvalidOperationException or ArgumentException) { }
             if (now is not null && (item.Gear is null || now.ItemEntity == made.ItemEntity.Value &&
                 (made.Ref.IsNone || made.Ref == now.Instance))) return now;
             return new StoredSlot(item.Slot, item.Item, gave.Done, made.ItemEntity.Value, Level: -1) { Instance = made.Ref };
