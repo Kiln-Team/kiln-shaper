@@ -2901,6 +2901,9 @@
       // the game's Return Beacon: only the one in its place works
       "beacon_kept_one": "{0:N0} Return Beacon stayed where it is: it wouldn't work anywhere else.",
       "beacon_kept_other": "{0:N0} Return Beacons stayed where they are: they wouldn't work anywhere else.",
+      // the area's objects are removed; an undo would put it back as a copy
+      "beacon_not_removed_one": "{0:N0} Return Beacon stayed where it is: Undo couldn't bring it back working.",
+      "beacon_not_removed_other": "{0:N0} Return Beacons stayed where they are: Undo couldn't bring them back working.",
       "beacon_left_out_one": "{0:N0} Return Beacon was left out: a copy of it wouldn't work.",
       "beacon_left_out_other": "{0:N0} Return Beacons were left out: copies of them wouldn't work.",
       "no_props_change": "Objects stayed where they are: you can't change objects here.",

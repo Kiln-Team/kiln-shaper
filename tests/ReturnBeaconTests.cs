@@ -11,7 +11,8 @@ using static KilnShaper.Tests.PropsClearTests;
 namespace KilnShaper.Tests;
 
 /// <summary>A furnished tower was copied with the Return Beacon beside it (player report): the copy did nothing, and its owner had no way
-/// to take it down. A copy leaves the beacon out and says so, and a copy that stands already can be removed.</summary>
+/// to take it down. A copy leaves the beacon out and says so, and a copy that stands already can be removed. The game's own can't: an undo
+/// put it back as such a copy.</summary>
 public sealed class ReturnBeaconTests
 {
     private static readonly PropTemplate Beacon = new(Guid.Parse("1c2e09d6-1050-4a9e-9311-de18563581bf"), "Prop_OpenWorld_SavePoint", "Open World Save Point", "Decorations");
@@ -81,6 +82,25 @@ public sealed class ReturnBeaconTests
         Assert.True(result.Ok, result.Text);
         Assert.DoesNotContain("Beacon", result.Text);
         Assert.Equal([Chair, Stands], props.Removed.OrderBy(e => e.Value));
+    }
+
+    [Theory]
+    [InlineData("prop-delete")]
+    [InlineData("set", "air")]
+    [InlineData("prop-delete", "confirm")]
+    public async Task Removing_leaves_the_games_own(params string[] words)
+    {
+        const string stays = "1 Return Beacon stayed where it is: Undo couldn't bring it back working.";
+        var (f, props) = await Room();
+        props.WorldsOwn.UnionWith([Chair, Stands]);
+        var result = await f.Run(words[0], words[1..]);
+        Assert.True(result.Ok, result.Text);
+        Assert.Contains(stays, result.Text);
+        Assert.Equal([Chair], props.Removed); // any other object of the world goes
+        var aimed = await f.Run("prop-delete", "entity=32");
+        Assert.False(aimed.Ok);
+        Assert.Contains(stays, aimed.Text);
+        Assert.Equal([Chair], props.Removed);
     }
 
     [Fact]

@@ -39,7 +39,8 @@ public sealed record AreaObjectPick(PlacedProp[] Taken, string Note)
 /// <list type="bullet">
 /// <item>Flame Altars and blocked templates: never.</item>
 /// <item>Logic the world runs on (spawn points, zones, labels): never, and not mentioned (players don't see it).</item>
-/// <item>Return Beacons: removed like any object, but not copied, cut or moved (<see cref="PropCatalogue.IsReturnBeacon"/>).</item>
+/// <item>Return Beacons (<see cref="PropCatalogue.IsReturnBeacon"/>): not copied, cut or moved, and only a copy is removed. An undo
+/// can't give the game's own one its number back, and without it the beacon does nothing.</item>
 /// <item>Objects with special settings (a loot chest's settings, an altar class, a network hold): not moved or removed.</item>
 /// <item>A container with items: removing it takes the items too (Kiln 32.18's undo brings them back), so it is only
 /// removed (or cut, or moved) with <c>confirm</c>, until a lab shows the game doesn't also drop them (which would duplicate
@@ -157,7 +158,7 @@ internal static class AreaObjects
                 if (world.Catalogue.IsBlocked(p.Template) || (p.Flags & PropFlags.Placed) != 0) guarded++;
                 continue;
             }
-            if (use != AreaObjectUse.Remove && world.Catalogue.IsReturnBeacon(p.Template)) { beacons++; continue; }
+            if (world.Catalogue.IsReturnBeacon(p.Template) && (use != AreaObjectUse.Remove || world.IsWorldsOwn(p.Entity))) { beacons++; continue; }
             candidates.Add(p);
         }
         bool changes = use != AreaObjectUse.Copy;
@@ -165,9 +166,12 @@ internal static class AreaObjects
         string note = guarded == 0 ? "" : changes
             ? Sentence(guarded, ShaperLocale.In(l, "ops.objects.guarded_kept_one", guarded), ShaperLocale.In(l, "ops.objects.guarded_kept_other", guarded))
             : Sentence(guarded, ShaperLocale.In(l, "ops.objects.guarded_left_out_one", guarded), ShaperLocale.In(l, "ops.objects.guarded_left_out_other", guarded));
-        if (beacons > 0) note += changes
-            ? Sentence(beacons, ShaperLocale.In(l, "ops.objects.beacon_kept_one", beacons), ShaperLocale.In(l, "ops.objects.beacon_kept_other", beacons))
-            : BeaconsLeftOut(l, beacons);
+        if (beacons > 0) note += use switch
+        {
+            AreaObjectUse.Copy => BeaconsLeftOut(l, beacons),
+            AreaObjectUse.Move => Sentence(beacons, ShaperLocale.In(l, "ops.objects.beacon_kept_one", beacons), ShaperLocale.In(l, "ops.objects.beacon_kept_other", beacons)),
+            _ => Sentence(beacons, ShaperLocale.In(l, "ops.objects.beacon_not_removed_one", beacons), ShaperLocale.In(l, "ops.objects.beacon_not_removed_other", beacons)),
+        };
         if (candidates.Count == 0) return new([], note);
         if (!ctx.Grant.Props)
             return new([], " " + (changes ? ShaperLocale.In(l, "ops.objects.no_props_change") : ShaperLocale.In(l, "ops.objects.no_props_place")));

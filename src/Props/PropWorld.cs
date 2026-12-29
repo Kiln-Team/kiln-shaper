@@ -34,6 +34,9 @@ public interface IPropWorld
     /// <summary>The game build can place a prop at a size (Kiln's <c>build.prop_scale</c>, Kiln 32.17).</summary>
     bool ScaleAvailable => false;
     PropIdentityState IdentityState(EntityId entity);
+    /// <summary>The object is part of the game's world as it was made, by the number the game keeps for such a one. Nothing placed later
+    /// has it, not even what an undo puts back.</summary>
+    bool IsWorldsOwn(EntityId entity) => false;
     /// <param name="scale">The prop's absolute uniform size; null: the template's own (as every placement before 32.17).</param>
     EntityId Place(PropTemplate template, WorldPosition position, Quaternion rotation, uint usedItem, BuildOptions options, float? scale = null);
     /// <summary>Mark a newly placed world loot chest as having already rolled. A backend without this support
@@ -112,6 +115,7 @@ internal interface IPropKiln
     bool LootChestsAvailable { get; }
     bool HasLootPolicy(EntityId entity);
     bool HasAltarClass(EntityId entity);
+    bool IsWorldsOwn(EntityId entity) => false;
     bool HoldsAvailable { get; }
     bool IsHeld(EntityId entity);
     bool GameplayAvailable { get; }
@@ -174,6 +178,7 @@ internal sealed class PropKiln : IPropKiln
     [RequiresCapability("world.loot_chests")]
     public bool HasLootPolicy(EntityId entity) => LootChests.Get(entity) is not null;
     public bool HasAltarClass(EntityId entity) => AltarClasses.Available && AltarClasses.Get(entity) is not null;
+    public bool IsWorldsOwn(EntityId entity) => World.Available && World.TryRead<uint>(entity, "StoredSceneId", out var scene) && scene != 0;
     public bool HoldsAvailable => NetEntityHolds.Available;
     [RequiresCapability("net.entity_hold")]
     public bool IsHeld(EntityId entity) => NetEntityHolds.IsHeld(entity);
@@ -389,6 +394,7 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
         if (kiln.HoldsAvailable && kiln.IsHeld(entity)) state |= PropIdentityState.NetworkHold;
         return state;
     }
+    public bool IsWorldsOwn(EntityId entity) => kiln.IsWorldsOwn(entity);
     public PropActionResult MayChange(EntityId player, WorldPosition position, bool removal)
     {
         if (!kiln.GameplayAvailable) return PropActionResult.Refused(Core.Texts.TextRef.Of("props.refusals.protection_unavailable"));
