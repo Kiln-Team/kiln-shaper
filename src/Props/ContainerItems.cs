@@ -11,6 +11,7 @@ namespace KilnShaper.Props;
 public sealed record StoredSlot(int Slot, uint Item, int Count, uint ItemEntity = 0, int Level = 0, int Rarity = -1)
 {
     public ItemInstanceRef Instance { get; init; }
+    public ulong MoveMark { get; init; }
 }
 
 /// <summary>Copies of stacks are made after placement. A move transfers the original items instead.</summary>
@@ -86,6 +87,14 @@ internal static class ContainerItems
                 {
                     missed += item.Count;
                     continue;
+                }
+                // Gear fields can still be settling in the give tick. Follow only the instance we just made.
+                if (item.Gear is not null && slot.ItemEntity != 0)
+                {
+                    await pace.NextTick();
+                    if (world.Slots(entity)?.FirstOrDefault(s => s.Slot == slot.Slot) is { } settled &&
+                        settled.Item == slot.Item && settled.ItemEntity == slot.ItemEntity && settled.Count == slot.Count &&
+                        (slot.Instance.IsNone || slot.Instance == settled.Instance)) slot = settled;
                 }
                 put.Add(slot);
                 gear |= item.Gear is not null;

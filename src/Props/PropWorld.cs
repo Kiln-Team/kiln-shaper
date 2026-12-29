@@ -444,7 +444,7 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
         return gear is { } g ? new(g.BaseLevel, (int)g.Rarity, g.Unlocked, g.HasSocket)
             : new(slot.Level, slot.Rarity is { } rarity ? (int)rarity : -1);
     }
-    private static StoredSlot Slot(InventorySlot s, int at) => new(at, s.Item.Value, s.Count, s.ItemEntity.Value, s.Level, s.Rarity is { } rarity ? (int)rarity : -1) { Instance = s.Ref };
+    private static StoredSlot Slot(InventorySlot s, int at) => new(at, s.Item.Value, s.Count, s.ItemEntity.Value, s.Level, s.Rarity is { } rarity ? (int)rarity : -1) { Instance = s.Ref, MoveMark = s.MoveMark };
     public IReadOnlyList<StoredSlot>? Slots(EntityId entity) => Inventory(entity) is not { } inside ? null :
         [.. inside.Slots.Select((s, at) => (Slot: s, At: at)).Where(x => !x.Slot.IsEmpty).Select(x => Slot(x.Slot, x.At))];
     public async Task<StoredSlot?> PutItem(EntityId entity, Core.Clipboard.StoredItem item)
@@ -459,10 +459,15 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
         try
         {
             var gave = await kiln.Give(entity, new ItemId(item.Item), item.Count, gear, inside.Slots[item.Slot].Slot);
-            if (gave.Status != ItemsStatus.Done) return null;
+            if (!gave.Succeeded || gave.Done <= 0) return null;
+            // A successful give counts even if the slot has changed before readback. Never claim a replacement.
+            var made = gave.Changes.FirstOrDefault(c => c.Slot == inside.Slots[item.Slot].Slot);
+            var now = Slots(entity)?.FirstOrDefault(s => s.Slot == item.Slot && s.Item == item.Item && s.Count == gave.Done);
+            if (now is not null && (item.Gear is null || now.ItemEntity == made.ItemEntity.Value &&
+                (made.Ref.IsNone || made.Ref == now.Instance))) return now;
+            return new StoredSlot(item.Slot, item.Item, gave.Done, made.ItemEntity.Value, Level: -1) { Instance = made.Ref };
         }
         catch (Exception e) when (e is KilnUnavailableException or ArgumentException or InvalidOperationException) { return null; }
-        return Slots(entity)?.FirstOrDefault(s => s.Slot == item.Slot && s.Item == item.Item && s.Count == item.Count);
     }
     public async Task<bool> TakeStored(EntityId entity, StoredSlot expected, bool check)
     {
