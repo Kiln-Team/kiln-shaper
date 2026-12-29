@@ -3093,8 +3093,8 @@
       // added to a paste's answer; {0} is "3 objects"
       "already_there": "{0} already there, left as is.",
       // added to a paste's preview and answer when the Paste card's switch panel.copy.bring_props is off (or props=no was typed): {1} is that switch's label
-      "left_off_one": "Its {0:N0} object is left out: \"{1}\" is off.",
-      "left_off_other": "Its {0:N0} objects are left out: \"{1}\" is off.",
+      "left_off_one": "Its {0:N0} object is left out: the switch \"{1}\" is off.",
+      "left_off_other": "Its {0:N0} objects are left out: the switch \"{1}\" is off.",
       "stopped_unsure": "That couldn't be finished, and part of it may be in place. Look there before you use Undo.",
       // props=no is typed as is
       "unplaceable": "One of the objects can't be placed on this server. Leave objects out.",

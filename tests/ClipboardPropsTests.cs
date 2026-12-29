@@ -93,7 +93,7 @@ public sealed class ClipboardPropsTests
         f.World.Cells[new(0, 0, 0)] = Voxel.Of(5);
         props.Live[new(31)] = PropsFixture.Chair(new(31), new(.25, .25, .25));
         Assert.True((await f.Run("copy")).Ok);
-        const string one = "Its 1 object is left out: \"Bring its objects along\" is off.";
+        const string one = "Its 1 object is left out: the switch \"Bring its objects along\" is off.";
         var preview = await f.RunFlags("paste", RequestFlags.Preview, "at=8,0,0", "props=0");
         Assert.EndsWith(one, preview.Text);
         var result = await f.Run("paste", "at=8,0,0", "props=0");
