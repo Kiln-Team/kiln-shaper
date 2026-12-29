@@ -1,0 +1,189 @@
+using Kiln;
+using KilnShaper.Core.Clipboard;
+using KilnShaper.Operations;
+using KilnShaper.Ops;
+using KilnShaper.Props;
+
+namespace KilnShaper.Server;
+
+/// <summary>One paste's stock check and payment. Blocks have first claim on shared stock, then furniture,
+/// then what it holds. Only block costs use the build multiplier.</summary>
+internal sealed class PasteItems : IAsyncDisposable
+{
+    private readonly OperationContext ctx;
+    private readonly CellBox box;
+    private readonly Dictionary<uint, long> unused = [];
+    private readonly Dictionary<uint, Queue<(EntityId Owner, InventorySlot Slot)>> gear = [];
+    private MaterialPayment? payment;
+    private MaterialEvaluation stacks = MaterialEvaluation.FreeResult;
+    private readonly List<PropRecord?> selected = [];
+    public MaterialEvaluation Total { get; private set; }
+    public long Omitted { get; private set; }
+    public string Note => Omitted == 0 ? "" : " " + ShaperLocale.In(ctx.Language,
+        Omitted == 1 ? "ops.cost.omitted_one" : "ops.cost.omitted_other", Omitted);
+    public PropRecord[] Placing => [.. selected.OfType<PropRecord>()];
+
+    public CellClipboard Filter(CellClipboard source)
+    {
+        int next = 0;
+        return source.MapProps(_ => selected[next++]);
+    }
+
+    private PasteItems(OperationContext ctx, CellBox box, MaterialEvaluation blocks) =>
+        (this.ctx, this.box, Total) = (ctx, box, blocks);
+
+    public static PropRecord Furniture(IPropWorld world, PropRecord p)
+    {
+        if (p.Pickup is not null) return p;
+        uint id = p.ItemId is not (0 or uint.MaxValue) && world.Places(p.ItemId, p.Template)
+            ? p.ItemId : world.Catalogue.ResolveObject(p.Template)?.ItemId ?? 0;
+        return p with { ItemId = id };
+    }
+
+    public static async Task<PasteItems> Plan(OperationContext ctx, IPropWorld world, IReadOnlyList<PropRecord> props,
+        MaterialEvaluation blocks, CellBox box, bool allowOmissions = true)
+    {
+        var bill = new PasteItems(ctx, box, blocks);
+        var bank = ctx.Services!.Materials;
+        var all = blocks.Requirements.ToDictionary(r => r.Item.Value);
+        var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx));
+        bool omit = allowOmissions && ClipboardArgs.Bool(ctx.Args, "leaveout", false);
+        var gearIds = new HashSet<uint>();
+        void Add(uint id, int count, string? label = null)
+        {
+            if (id is 0 or uint.MaxValue) return;
+            if (all.TryGetValue(id, out var r)) all[id] = r with { Required = checked(r.Required + count) };
+            else
+            {
+                var item = BlueprintItems.Info(world, id);
+                all[id] = new(0, new(id), item?.DisplayName ?? item?.Name ?? label ?? id.ToString("x8"), count);
+            }
+        }
+        foreach (var record in props)
+        {
+            await pace.Step();
+            var p = Furniture(world, record);
+            bill.selected.Add(p);
+            if (p.Pickup is { } loose) Add(loose.Item, loose.Count);
+            else Add(p.ItemId, 1, world.Catalogue.ResolveObject(p.Template)?.DisplayName);
+            if (p.Contents is not { } contents) continue;
+            foreach (var s in contents)
+            {
+                await pace.Step();
+                Add(s.Item, s.Count);
+                if (s.Gear is not null) gearIds.Add(s.Item);
+            }
+        }
+        if (all.Count == 0 || blocks.Error is not null) return bill;
+        if (!bank.Available)
+        {
+            bill.Total = new(false, false, [], [], Error: ShaperLocale.In(ctx.Language, "errors.materials.unavailable"));
+            return bill;
+        }
+        // ItemCosts only takes stacks. A piece of equipment is moved intact with both slots checked.
+        if (gearIds.Count > 0)
+            foreach (var source in bank.GearSources(ctx.Caller.Player, box, ctx.Grant.Admin))
+            {
+                uint id = source.Slot.Item.Value;
+                if (!gearIds.Contains(id)) continue;
+                if (!bill.gear.TryGetValue(id, out var queue)) bill.gear[id] = queue = new();
+                queue.Enqueue(source);
+            }
+        var stock = bank.CheckStock(ctx.Caller.Player, box, ctx.Grant.Admin, [.. all.Values.Where(r => !gearIds.Contains(r.Item.Value))]);
+        var missing = stock.Missing.ToList();
+        foreach (uint id in gearIds)
+        {
+            var r = all[id];
+            long count = bill.gear.GetValueOrDefault(id)?.Count ?? 0;
+            if (count < r.Required) missing.Add(new(0, r.Item, r.Name, r.Required, count));
+        }
+        if (!blocks.Ok || !omit && missing.Count > 0 || !stock.Ok && stock.Missing.Count == 0)
+        {
+            bill.Total = new(false, false, [.. all.Values], missing);
+            return bill;
+        }
+        var have = all.ToDictionary(x => x.Key, x => x.Value.Required);
+        foreach (var m in missing) have[m.Item.Value] = m.Available;
+        foreach (var r in blocks.Requirements) have[r.Item.Value] -= r.Required;
+        var used = new Dictionary<uint, long>();
+        int Reserve(uint id, int count)
+        {
+            int n = (int)Math.Min(count, Math.Max(0, have.GetValueOrDefault(id)));
+            have[id] = have.GetValueOrDefault(id) - n;
+            if (n > 0) used[id] = used.GetValueOrDefault(id) + n;
+            bill.Omitted += count - n;
+            return n;
+        }
+        for (int i = 0; i < props.Count; i++)
+        {
+            var p = bill.selected[i]!;
+            if (p.Pickup is not null || p.ItemId is 0 or uint.MaxValue || Reserve(p.ItemId, 1) > 0) continue;
+            bill.selected[i] = null;
+            bill.Omitted += p.Contents?.Sum(s => (long)s.Count) ?? 0;
+        }
+        for (int i = 0; i < props.Count; i++)
+        {
+            if (bill.selected[i] is not { } p) continue;
+            if (p.Pickup is { } loose)
+            {
+                int count = Reserve(loose.Item, loose.Count);
+                bill.selected[i] = count == 0 ? null : p with { Pickup = loose with { Count = count } };
+            }
+            else if (p.Contents is { } contents)
+            {
+                List<StoredItem> held = [];
+                foreach (var s in contents)
+                {
+                    int count = Reserve(s.Item, s.Count);
+                    if (count > 0) held.Add(s with { Count = count });
+                }
+                bill.selected[i] = p with { Contents = held };
+            }
+        }
+        var combined = blocks.Requirements.ToDictionary(r => r.Item.Value);
+        foreach (var (id, count) in used)
+        {
+            combined[id] = all[id] with { Required = checked(count + (combined.GetValueOrDefault(id)?.Required ?? 0)) };
+            if (!gearIds.Contains(id)) bill.unused[id] = count;
+        }
+        bill.Total = new(combined.Count == 0, true, [.. combined.Values], []);
+        if (bill.unused.Count > 0)
+            bill.stacks = new(false, true, [.. bill.unused.Select(x => all[x.Key] with { Required = x.Value })], []);
+        return bill;
+    }
+
+    public async Task<OperationOutcome?> ChargeAsync()
+    {
+        var (paid, refusal) = await MaterialCostGate.PayAsync(ctx, Total.Ok ? stacks : Total, box);
+        payment = paid;
+        return refusal;
+    }
+
+    public void Spent(uint item, int count = 1)
+    {
+        if (unused.TryGetValue(item, out long left)) unused[item] = left - count;
+    }
+
+    public void RolledBack()
+    {
+        if (payment is not null)
+            foreach (var r in payment.Requirements) unused[r.Item.Value] = r.Required;
+    }
+
+    public async Task<bool> MoveGear(EntityId entity, StoredItem item)
+    {
+        if (!gear.TryGetValue(item.Item, out var queue) || !queue.TryDequeue(out var source)) return false;
+        var bank = ctx.Services!.Materials;
+        try { return await bank.MoveGearAsync(source.Owner, source.Slot, entity, item.Slot); }
+        catch (Exception e) when (e is KilnUnavailableException or InvalidOperationException or ArgumentException) { return false; }
+    }
+
+    public async Task<string> Settle()
+    {
+        if (payment is not { Paid: true } paid) return "";
+        payment = null;
+        return MaterialCostGate.RefundNote(ctx, await paid.RefundExcessAsync(unused.Where(x => x.Value > 0).ToDictionary()));
+    }
+
+    public async ValueTask DisposeAsync() => await Settle();
+}

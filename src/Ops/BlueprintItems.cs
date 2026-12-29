@@ -30,6 +30,9 @@ internal static class BlueprintItems
 
     private static readonly ConditionalWeakTable<IReadOnlyList<ItemInfo>, Catalogue> tables = new();
 
+    internal static ItemInfo? Info(IPropWorld world, uint id) =>
+        tables.GetValue(world.ItemTypes, static items => new(items)).ById.GetValueOrDefault(id);
+
     // A saved copy can be saved again without first being pasted. Keep its original GUIDs in that case.
     public static async Task<(PropRecord[] Props, string Note)> Translate(OperationContext ctx, IPropWorld world,
         IReadOnlyList<PropRecord> props, bool saving = false)

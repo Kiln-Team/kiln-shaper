@@ -106,6 +106,10 @@ public sealed record MaterialChargeOutcome(bool Ok, MaterialPayment Payment, IRe
 /// Implemented by <see cref="KilnMaterialBank"/> on the server; faked in unit/host tests.</summary>
 public interface IMaterialBank
 {
+    /// <summary>Gear stays in its owner's slot until the receiving inventory is ready.</summary>
+    IReadOnlyList<(EntityId Owner, InventorySlot Slot)> GearSources(EntityId player, CellBox box, bool admin) => [];
+    Task<bool> MoveGearAsync(EntityId owner, InventorySlot source, EntityId target, int index) => Task.FromResult(false);
+
     /// <summary>Whether item inventory reads and takes are available here.</summary>
     bool Available { get; }
 
@@ -274,7 +278,12 @@ public static class MaterialCostGate
     public static async Task<(MaterialPayment? Payment, OperationOutcome? Refusal)> ChargeAsync(OperationContext ctx,
         IReadOnlyDictionary<byte, long> cellsByMaterial, CellBox box)
     {
-        var eval = Evaluate(ctx, cellsByMaterial, box);
+        return await PayAsync(ctx, Evaluate(ctx, cellsByMaterial, box), box);
+    }
+
+    internal static async Task<(MaterialPayment? Payment, OperationOutcome? Refusal)> PayAsync(OperationContext ctx,
+        MaterialEvaluation eval, CellBox box)
+    {
         if (eval.Free) return (MaterialPayment.Free, null);
         if (eval.Error is not null)
             return (null, OperationOutcome.Refused(RefusalCode.InsufficientMaterials, eval.Error));
@@ -340,6 +349,11 @@ public static class MaterialCostGate
             if (excessByItem.Count == 0) return "";
             outcome = await payment.RefundExcessAsync(excessByItem);
         }
+        return RefundNote(ctx, outcome);
+    }
+
+    internal static string RefundNote(OperationContext ctx, MaterialRefundOutcome outcome)
+    {
         if (outcome.Complete)
             return outcome.Refunded > 0 ? " " + ShaperLocale.In(ctx.Language, "ops.cost.refunded") : "";
         ctx.Services?.Log($"Kiln Shaper: survival material refund for player {ctx.Caller.Player.Value} returned {outcome.Refunded} and could not return {outcome.Unreturned}.");
@@ -578,6 +592,27 @@ internal sealed class KilnMaterialBank(IShaperWorld world, Action<string>? log =
         if (TryResolveItem(material, null, out var item, out _) && !item.IsNone) return item;
         try { return api.DugItem(material); }
         catch (Exception e) when (e is KilnUnavailableException or InvalidOperationException) { return default; }
+    }
+
+    public IReadOnlyList<(EntityId Owner, InventorySlot Slot)> GearSources(EntityId player, CellBox box, bool admin)
+    {
+        List<(EntityId, InventorySlot)> result = [];
+        if (!api.ItemsAvailable || !Items.CheckedMovesAvailable) return result;
+        foreach (var owner in Sources(player, box, admin))
+        {
+            if (api.ReadItems(owner) is not { } inv) continue;
+            foreach (var slot in inv.Slots)
+                if (!slot.IsEmpty && slot.IsGear && !slot.ItemEntity.IsNone && slot.Count == 1) result.Add((owner, slot));
+        }
+        return result;
+    }
+
+    public async Task<bool> MoveGearAsync(EntityId owner, InventorySlot source, EntityId target, int index)
+    {
+        if (api.ReadItems(target) is not { Initialized: true } inv || (uint)index >= inv.Slots.Count ||
+            !inv.Slots[index].IsEmpty) return false;
+        var moved = await Items.MoveChecked(owner, source, target, 1, inv.Slots[index]);
+        return moved.Status == ItemsStatus.Done;
     }
 
     public MaterialStockCheck CheckStock(EntityId player, CellBox box, bool admin, IReadOnlyList<MaterialRequirement> requirements)
