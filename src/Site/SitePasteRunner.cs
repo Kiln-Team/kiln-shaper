@@ -143,6 +143,9 @@ internal static class SitePasteRunner
         var loose = new List<PickupHistory.Change>();
         if (includeProps && clipboard.Props.Length > 0)
         {
+            var resolved = await BlueprintItems.Translate(ctx, props, clipboard.Props.ToArray());
+            clipboard = BlueprintItems.Replace(clipboard, resolved.Props);
+            propNote += resolved.Note;
             foreach (var p in clipboard.Props)
             {
                 if (p.Pickup is not { } item) continue;

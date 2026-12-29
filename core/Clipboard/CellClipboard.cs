@@ -33,6 +33,8 @@ public enum MirrorAxis
 public sealed record PropRecord(Guid Template, Vector3 Position, double Yaw = 0, double Pitch = 0, double Roll = 0,
     bool IsAsymmetric = false, uint ItemId = 0, ulong SourceId = 0, float Scale = 1)
 {
+    /// <summary>Stable item identity in a saved copy. Resolved against the current server on paste.</summary>
+    public Guid OwnGuid { get; init; }
     /// <summary>Occupied slots in inventory order. Positions inside each object survive every transform.</summary>
     public IReadOnlyList<StoredItem>? Contents { get; init; }
     /// <summary>A loose pickup uses the same position and turns as every other object.</summary>
@@ -44,7 +46,10 @@ public sealed record PropRecord(Guid Template, Vector3 Position, double Yaw = 0,
 /// <param name="Item">The item's id.</param>
 /// <param name="Count">How many of it.</param>
 /// <param name="Gear">What a piece of gear has of its own; null for anything else.</param>
-public sealed record StoredItem(int Slot, uint Item, int Count, StoredGear? Gear = null);
+public sealed record StoredItem(int Slot, uint Item, int Count, StoredGear? Gear = null)
+{
+    public Guid ItemGuid { get; init; }
+}
 
 /// <summary>A piece of gear's own values.</summary>
 /// <param name="Level">The level it was made at, without its upgrades.</param>
@@ -54,7 +59,10 @@ public sealed record StoredItem(int Slot, uint Item, int Count, StoredGear? Gear
 public sealed record StoredGear(int Level, int Rarity, int Unlocked = 0, bool GemSlot = false);
 
 /// <summary>An item lying in the area, separate from the inventory of an object.</summary>
-public sealed record LooseItem(uint Item, int Count, int Level = 0, int Rarity = 0);
+public sealed record LooseItem(uint Item, int Count, int Level = 0, int Rarity = 0)
+{
+    public Guid ItemGuid { get; init; }
+}
 
 /// <summary>Immutable clipboard with dense local cells, selection-membership bits and continuous prop transforms.
 /// Membership bits prevent an irregular selection's unselected bounding-box corners from clearing a destination.</summary>
@@ -111,6 +119,21 @@ public sealed class CellClipboard
         int[] kept = [.. Enumerable.Range(0, props.Length).Where(i => !leaveOut(props[i]))];
         return kept.Length == props.Length ? this
             : new(Bounds, cells, included, [.. kept.Select(i => props[i])], mirrored, site, propBounds is { } bounds ? [.. kept.Select(i => bounds[i])] : null);
+    }
+
+    /// <summary>Map or omit objects, keeping their bounds aligned and sharing the cells.</summary>
+    public CellClipboard MapProps(Func<PropRecord, PropRecord?> map)
+    {
+        var kept = new List<PropRecord>(props.Length);
+        List<SitePropBounds>? boxes = propBounds is null ? null : [];
+        for (int i = 0; i < props.Length; i++)
+            if (map(props[i]) is { } p)
+            {
+                ValidateProp(p);
+                kept.Add(p);
+                boxes?.Add(propBounds![i]);
+            }
+        return new(Bounds, cells, included, kept.ToArray(), mirrored, site, boxes?.ToArray());
     }
 
     /// <summary>Returns a copy with the validated site-fit instructions attached (or cleared when null).</summary>

@@ -2898,6 +2898,9 @@
     "contents": {
       "unread_one": "{0:N0} container couldn't be read. Its copy is empty.",
       "unread_other": "{0:N0} containers couldn't be read. Their copies are empty.",
+      "unknown_one": "{0:N0} unknown item was left out.",
+      "unknown_other": "{0:N0} unknown items were left out.",
+      "limit": "Too many items for one Blueprint.",
       "missed_one": "{0:N0} item couldn't be placed.",
       "missed_other": "{0:N0} items couldn't be placed.",
       "gear": "Gear keeps its level, rarity and upgrades. Gems, dye and wear aren't copied.",

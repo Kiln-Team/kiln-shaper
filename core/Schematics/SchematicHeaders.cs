@@ -48,6 +48,9 @@ public sealed record ShaperMetadata
     /// its air clears only those. Kept as text here: a header is read often, the shape only when the cells are. Null: the
     /// whole box.</summary>
     public string? Included { get; init; }
+    /// <summary>Bounded item table, optional so older readers can open the building alone.</summary>
+    public string? ItemsV1 { get; init; }
+    public const int MaxItemChars = 3 << 20;
     /// <summary>The player chose the point the file's anchor names, to hold the building by. False: the anchor is where they
     /// stood when they copied it, and the key is left out.</summary>
     public bool HoldPoint { get; init; }
@@ -123,6 +126,7 @@ public static class SchematicHeaders
         Set(shaper, "thumbnailPng", metadata.ThumbnailPng is null ? null : JsonValue.Create(Convert.ToBase64String(metadata.ThumbnailPng)));
         Set(shaper, "propScales", metadata.PropScales is not { Count: > 0 } scales ? null : new JsonObject(scales.OrderBy(p => p.Key)
             .Select(p => KeyValuePair.Create(p.Key.ToString(CultureInfo.InvariantCulture), (JsonNode?)JsonValue.Create(p.Value)))));
+        Set(shaper, "itemsV1", metadata.ItemsV1 is null ? null : JsonValue.Create(metadata.ItemsV1));
         Set(shaper, "included", metadata.Included is null ? null : JsonValue.Create(metadata.Included));
         Set(shaper, "holdPoint", metadata.HoldPoint ? JsonValue.Create(true) : null);
         if (root["shaper"] is null) root["shaper"] = shaper;
@@ -244,6 +248,7 @@ public static class SchematicHeaders
             ThumbnailReference = (string?)shaper["thumbnailRef"],
             ThumbnailPng = shaper["thumbnailPng"] is null ? null : Convert.FromBase64String((string)shaper["thumbnailPng"]!),
             PropScales = shaper["propScales"] is null ? null : ReadScales(shaper["propScales"]!.AsObject()),
+            ItemsV1 = (string?)shaper["itemsV1"],
             Included = (string?)shaper["included"],
             // anything but a plain true: the building is held as any other, and still opens
             HoldPoint = shaper["holdPoint"] is JsonValue hold && hold.TryGetValue(out bool chosen) && chosen,
@@ -273,6 +278,7 @@ public static class SchematicHeaders
                     throw TextErrors.Argument(TextRef.Of("errors.blueprint.prop_size"), "A prop size must be above 0 and belong to a prop in the blueprint.");
         if (metadata.Tags is null || metadata.Tags.Any(t => string.IsNullOrWhiteSpace(t)) || metadata.CellCount < 0 || metadata.PropCount < 0)
             throw TextErrors.Argument(TextRef.Of("errors.blueprint.tags"), "Tags must not be blank and counts must not be negative.");
+        if (metadata.ItemsV1 is { Length: 0 or > ShaperMetadata.MaxItemChars }) throw new InvalidDataException("Invalid item table size.");
         if (metadata.Included is { Length: 0 or > SchematicShape.MaxChars })
             throw TextErrors.Argument(TextRef.Of("errors.blueprint.shape"), "The blueprint's saved shape is damaged.");
         if (metadata.ThumbnailPng is { } png && (png.Length > MaxThumbnailBytes || !png.AsSpan().StartsWith(PngSignature)))

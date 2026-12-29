@@ -25,6 +25,8 @@ public enum PropRemoval
 public interface IPropWorld
 {
     PropCatalogue Catalogue { get; }
+    IReadOnlyList<ItemInfo> ItemTypes => [];
+    bool Places(uint item, Guid template) => Catalogue.ResolveObject(template)?.ItemId == item;
     PlacedProp? Get(EntityId entity);
     IReadOnlyList<PlacedProp> Query(CellBox box);
     /// <summary>Known bounds reaching this box, for copy hints only. A missing extent never changes what an edit selects.</summary>
@@ -294,6 +296,8 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
         shared.GetValue(services, static s => new KilnPropWorld(() => s.Settings.UnsafeProps, log: s.Log));
 
     private readonly IPropKiln kiln = kiln ?? PropKiln.Instance;
+    public IReadOnlyList<ItemInfo> ItemTypes => kiln.Items;
+    public bool Places(uint item, Guid template) => kiln.TemplateOf(item) == template;
     private readonly PropHistory history = history ?? PropHistory.Shared;
     private readonly ContentCache<PropCatalogue> catalogue = new();
     private readonly RememberedBodies bodies = Remembering(kiln ?? PropKiln.Instance);

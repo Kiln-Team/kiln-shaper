@@ -287,7 +287,7 @@ public static class ShareExports
         BlueprintMemory.Check(header.CellCount);
         using var stream = new MemoryStream(bytes, writable: false);
         var schematic = Schematic.Read(stream);
-        var props = includeProps ? SchemOperation.ReadProps(schematic, header.Shaper?.PropScales) : [];
+        var props = includeProps ? SchemOperation.ReadProps(schematic, header.Shaper?.PropScales, header.Shaper?.ItemsV1, legacy: true) : [];
         var propNames = includeProps ? schematic.Props.Select(p => p.Name ?? "").ToArray() : [];
         var clipboard = SchemOperation.ToClipboard(schematic, props,
             included: header.Shaper?.Included is { } shape ? SchematicShape.Decode(shape, schematic.Cells.Length) : null);

@@ -657,7 +657,8 @@ Kiln Shaper page: who may use Shaper, each group's tier, the limits, tool tuning
 - **Props outside a base go at the next restart.** The game keeps placed objects only inside a base. Shaper says so when
   you place, move or copy one outside; build a Flame Altar there first if it should stay.
 - **Props, loot chests and copies fitted to the ground can't be temporary.**
-- **Copies include loose items and container contents.** Gear keeps its level, rarity and upgrades when available.
+- **Copies and Blueprints include loose items and container contents.** Older readers open the building without its items.
+  Unknown items are left out and counted when you paste. Gear keeps its level, rarity and upgrades when available.
   Gems, dye and wear are left out. Undo leaves a container with changed contents alone. Redo brings containers back empty.
 - **A Return Beacon works only where the game put it.** Copies and Blueprints leave it out, Cut and Move leave it where it
   is, and Clear and **Remove objects** never take the world's own.

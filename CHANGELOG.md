@@ -5,6 +5,8 @@
 - Copies bring along container contents, displayed gear, loose items and the item you get when picking up furniture.
   Move carries the original stacks. Cut still asks before taking a full container. Undo leaves changed containers alone.
 
+- Blueprints and share codes save these items too. Older versions open the building without its items.
+
 ## 1.15.2 — Copies that bring everything along, and moving them one cell at a time
 
 Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.

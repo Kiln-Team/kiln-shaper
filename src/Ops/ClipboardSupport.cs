@@ -33,7 +33,12 @@ public sealed class ClipboardStore(long maxBytes = long.MaxValue)
     public long Made { get; private set; }
     /// <summary>The chosen point, counted from the copy's low corner; null without one.</summary>
     public SCellPos? Point => Chosen && Offset is { } o ? new(checked(-o.X), checked(-o.Y), checked(-o.Z)) : null;
-    public static long Estimate(CellClipboard value) => checked(value.Bounds.Count * 5 + value.Props.Length * 128L);
+    public static long Estimate(CellClipboard value)
+    {
+        long bytes = checked(value.Bounds.Count * 5 + value.Props.Length * 128L);
+        foreach (var p in value.Props) bytes += (p.Contents?.Count ?? 0) * 96L;
+        return bytes;
+    }
     /// <summary>A new copy.</summary>
     public bool TrySet(CellClipboard value, SCellPos? offset = null, bool chosen = false)
     {

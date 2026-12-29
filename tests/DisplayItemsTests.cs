@@ -1,5 +1,7 @@
 using Kiln;
 using KilnShaper.Core.Clipboard;
+using KilnShaper.Core.Schematics;
+using KilnShaper.Share;
 using KilnShaper.Ops;
 using KilnShaper.Props;
 using KilnShaper.Protocol;
@@ -22,6 +24,8 @@ public sealed class DisplayItemsTests
     {
         var props = new PropsBackendFake
         {
+            ItemTypes = new uint[] { 200, 201, 500, 501, 502 }.Select(i => new ItemInfo(new(i), $"Item{i}", $"Item{i}",
+                i == 502 ? 1 : 100, default, default, i == 502, 0, 100, 0, 0, new Guid((int)i, 0, 0, new byte[8]))).ToArray(),
             Catalogue = new([new PropTemplate(CoasterId, "Prop_Collection_Coaster", "Coaster", "Furniture", 200),
                 new PropTemplate(ChestId, "Prop_Storage_Chest", "Chest", "Storage", 201)], () => []),
         };
@@ -148,18 +152,73 @@ public sealed class DisplayItemsTests
     }
 
     [Fact]
-    public async Task A_blueprint_never_holds_the_items()
+    public async Task A_blueprint_keeps_the_items_and_resolves_them_on_the_receiving_server()
     {
         var (f, props) = Setup();
+        props.Live[Coaster] = props.Live[Coaster] with { ItemId = 200 };
+        await props.PutPickup(new(500, 3, 2, 1), new(.4, .25, .4), System.Numerics.Quaternion.Identity);
         await Copy(f);
         var saved = await f.Run("schem", "save", "shelf", "clipboard=yes");
         Assert.True(saved.Ok, saved.Text);
         var loaded = await f.Run("schem", "load", "shelf");
         Assert.True(loaded.Ok, loaded.Text);
-        Assert.All(Clip(f).Props.ToArray(), p => Assert.Null(p.Contents));
+        Assert.True(f.Services.Schematics.TryGet(ClipboardFixture.Player, "shelf", out var bytes));
+        using var stream = new MemoryStream(bytes);
+        var header = SchematicHeaders.Read(stream);
+        Assert.True(string.IsNullOrEmpty(header.Author));
+        Assert.True(string.IsNullOrEmpty(header.Shaper?.Author));
+        stream.Position = 0;
+        Assert.Equal(0u, Assert.Single(Schematic.Read(stream).Props).ItemId);
+        var shared = ShareExports.FilterSchematic(bytes, false, true);
+        Assert.True(f.Services.Schematics.Accept(ClipboardFixture.Player, "again", shared));
+        var records = Clip(f).Props.ToArray();
+        Assert.All(records, p => Assert.Equal(0ul, p.SourceId));
+        Assert.Equal(3, Assert.Single(records, p => p.Contents != null).Contents!.Count);
+        props.ItemTypes = props.ItemTypes.Select(t => t.Id.Value == 500 ? t with { Id = new(999) } : t).ToArray();
         var paste = await f.Run("paste", "at=8,0,0");
         Assert.True(paste.Ok, paste.Text);
-        Assert.Empty(props.Shelves.Holds(Assert.Single(Placed(props))));
+        var made = Assert.Single(props.Live.Values, p => p.Template == CoasterId && p.Entity != Coaster);
+        Assert.Equal(200u, made.ItemId);
+        Assert.Equal([Potion with { Item = 999 }, Food, Sword], props.Shelves.Holds(made.Entity));
+        Assert.Contains(new LooseItem(999, 3, 2, 1), props.Pickups.Values);
+        props.ItemTypes = props.ItemTypes.Where(t => t.Id.Value != 999).ToArray();
+        var again = await f.Run("schem", "paste", "again", "at=16,0,0");
+        Assert.True(again.Ok, again.Text);
+        Assert.Contains("4 unknown items were left out.", again.Text);
+        Assert.Equal(2, props.Pickups.Count);
+    }
+
+    [Theory]
+    [InlineData(0, 1)] // invalid owner
+    [InlineData(5, 16)] // slot out of range
+    [InlineData(22, 0)] // empty stack
+    [InlineData(24, 3)] // unknown kind
+    [InlineData(-1, 0)] // duplicate slot
+    [InlineData(-2, 0)] // truncated row
+    public void Blueprint_rejects_invalid_slots_and_counts(int offset, byte value)
+    {
+        PropRecord[] rows = [new(CoasterId, default) { Contents = [Potion with { ItemGuid = CoasterId }] }];
+        var bytes = Convert.FromBase64String(BlueprintItems.Write(rows)!);
+        if (offset == -1) bytes = [.. bytes, .. bytes];
+        else if (offset == -2) bytes = bytes[..^1];
+        else bytes[offset] = value;
+        Assert.Throws<InvalidDataException>(() => BlueprintItems.Read(Convert.ToBase64String(bytes), rows, System.Numerics.Vector3.One));
+    }
+
+    [Fact]
+    public void Blueprint_rejects_impossible_pickups_and_large_totals()
+    {
+        var row = new PropRecord(LooseObjects.Template, new(1, 0, 0))
+            { Pickup = new LooseItem(500, 65535) { ItemGuid = CoasterId } };
+        var bytes = Convert.FromBase64String(BlueprintItems.Write([row])!);
+        string many = Convert.ToBase64String(Enumerable.Repeat(bytes, 31).SelectMany(x => x).ToArray());
+        Assert.Throws<InvalidDataException>(() => BlueprintItems.Read(many, [], System.Numerics.Vector3.One));
+        foreach (int at in new[] { 26, 28, 40 })
+        {
+            var damaged = bytes.ToArray();
+            Array.Fill(damaged, (byte)255, at, at == 26 ? 1 : 8);
+            Assert.Throws<InvalidDataException>(() => BlueprintItems.Read(Convert.ToBase64String(damaged), [], System.Numerics.Vector3.One));
+        }
     }
 
     [Fact]

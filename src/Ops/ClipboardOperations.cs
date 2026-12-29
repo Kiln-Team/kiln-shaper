@@ -420,12 +420,15 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
                     : await Captured(ctx, w.Captured!, w.Note + ContainerItems.Unread(ctx.Language, w.Unread));
             // Asked at each run, a frozen preview's too: what stands there may have changed since.
             w.Placing = w.Action is "paste" or "stack" ? await NotYetThere(ctx, w.Edit!.PropsToPlace) : w.Edit!.PropsToPlace;
+            int standing = w.Edit.PropsToPlace.Count - w.Placing.Count;
+            string itemNote = "";
+            if (w.Action == "paste" && w.Placing.Count > 0)
+                (w.Placing, itemNote) = await BlueprintItems.Translate(ctx, Props, w.Placing);
             if (await ValidateProps(ctx, w) is { } denied) return OperationOutcome.Refused(RefusalCode.WorldRefused, denied);
             var plan = w.Plan!;
             if (ctx.OnTop?.Refusal(plan) is { } inTheWay) return inTheWay;
             var data = plan.Data().Set("props", w.Placing.Count + w.Edit.PropsToRemove.Count);
-            int standing = w.Edit.PropsToPlace.Count - w.Placing.Count;
-            string note = w.Note + ContainerItems.Unread(ctx.Language, w.Unread) + (standing > 0 ? " " + ShaperLocale.In(ctx.Language, "ops.clipboard.already_there", AreaObjects.Objects(ctx.Language, standing)) : "") +
+            string note = w.Note + itemNote + ContainerItems.Unread(ctx.Language, w.Unread) + (standing > 0 ? " " + ShaperLocale.In(ctx.Language, "ops.clipboard.already_there", AreaObjects.Objects(ctx.Language, standing)) : "") +
                 OutsideBases.Note(ctx, w.Placing.Select(p => ClipboardProps.Position(ctx, p)).ToArray());
             if (ctx.PreviewOnly)
             {

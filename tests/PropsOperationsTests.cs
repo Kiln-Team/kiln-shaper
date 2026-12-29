@@ -402,6 +402,7 @@ internal sealed class PropsFixture
 
 internal sealed class PropsBackendFake : IPropWorld
 {
+    public IReadOnlyList<ItemInfo> ItemTypes { get; set; } = [];
     public PropCatalogue Catalogue
     {
         get => NotReady ? throw new KilnUnavailableException("kiln.build", "Props aren't ready yet.") : catalogue;

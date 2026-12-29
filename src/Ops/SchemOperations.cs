@@ -199,7 +199,7 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
             var (offset, chosen) = FileOffset(schematic, header.Shaper?.HoldPoint == true);
             // s6-adopt: Kiln's prop entries have no size; Shaper's header block keeps each scaled prop's, by its place in the list.
             var sizes = header.Shaper?.PropScales;
-            var props = ReadProps(schematic, sizes);
+            var props = ReadProps(schematic, sizes, header.Shaper?.ItemsV1);
             ClipboardArgs.CheckBox(new(0, 0, 0, schematic.SizeX, schematic.SizeY, schematic.SizeZ));
             // Validate site masks against decoded schematic cells eagerly so corrupt KLSITE packages fail immediately
             // and never enter DecodeCache as a broken lazy entry.
@@ -244,13 +244,13 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
         return ClipboardArgs.PointInReach(x, y, z, schematic.SizeX, schematic.SizeY, schematic.SizeZ)
             ? (new((int)-x, (int)-y, (int)-z), chosen) : (default, false);
     }
-    internal static PropRecord[] ReadProps(Schematic schematic, IReadOnlyDictionary<int, float>? sizes) =>
-        schematic.Props.Select((p, i) =>
+    internal static PropRecord[] ReadProps(Schematic schematic, IReadOnlyDictionary<int, float>? sizes, string? items = null, bool legacy = false) =>
+        BlueprintItems.Read(items, schematic.Props.Select((p, i) =>
         {
             var angles = ClipboardProps.Angles(p.Rotation);
-            return new PropRecord(p.Template, p.Offset / (float)schematic.CellSize, angles.Yaw, angles.Pitch, angles.Roll, IsAsymmetric: true, ItemId: 0,
+            return new PropRecord(p.Template, p.Offset / (float)schematic.CellSize, angles.Yaw, angles.Pitch, angles.Roll, IsAsymmetric: true, ItemId: legacy ? p.ItemId : 0,
                 Scale: sizes?.GetValueOrDefault(i, 1f) ?? 1f);
-        }).ToArray();
+        }).ToArray(), new(schematic.SizeX, schematic.SizeY, schematic.SizeZ));
 
     internal static CellClipboard ToClipboard(Schematic schematic, PropRecord[] props, SchematicSiteMetadata? siteMeta = null, bool[]? included = null)
     {
@@ -313,22 +313,26 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
             cells[i] = c.IsAir ? Voxel.Air : new Voxel(c.Raw);
             thumbnailCells[i] = c.IsAir ? (ushort)0 : (ushort)(c.Raw | (c.Fill == 0 ? 0xff00 : 0));
         }
-        var objects = clipboard.Props.ToArray().Select((p, i) => new SchematicProp(p.Template, propNames is not null && i < propNames.Count ? propNames[i] : "",
+        var all = clipboard.Props.ToArray();
+        // A reader without item support must never place a pickup with no item.
+        var ordinary = all.Where(p => p.Pickup is null).ToArray();
+        var objects = ordinary.Select((p, i) => new SchematicProp(p.Template, propNames is not null && i < propNames.Count ? propNames[i] : "",
             p.Position * (float)cellSize, ClipboardProps.Rotation(p), preserveItemIds ? p.ItemId : 0)).ToArray();
         // s6-adopt: the size of each scaled prop, by its place in the list (Kiln's prop entries have none)
-        var sizes = clipboard.Props.ToArray().Select((p, i) => (p, i)).Where(x => !PropScales.IsNormal(x.p.Scale))
+        var sizes = ordinary.Select((p, i) => (p, i)).Where(x => !PropScales.IsNormal(x.p.Scale))
             .ToDictionary(x => x.i, x => x.p.Scale);
         var schematic = new Schematic(bounds.SizeX, bounds.SizeY, bounds.SizeZ, cells, objects,
             new CellPos(checked(-offset.X), checked(-offset.Y), checked(-offset.Z)), cellSize)
         { Name = name, Author = author, Description = description ?? "" };
         var thumbnail = SchematicThumbnails.Render(new(bounds.SizeX, bounds.SizeY, bounds.SizeZ), thumbnailCells, new Dictionary<byte, ThumbnailColor>(),
-            clipboard.Props.ToArray().Select(p => new ThumbnailProp(p.Position.X, p.Position.Y, p.Position.Z)).ToArray());
+            all.Select(p => new ThumbnailProp(p.Position.X, p.Position.Y, p.Position.Z)).ToArray());
         using var input = new MemoryStream(schematic.ToBytes());
         using var output = new MemoryStream();
         SchematicHeaders.Write(input, output, new ShaperMetadata
         {
             Tags = tags ?? [], Author = author, Created = created ?? DateTimeOffset.UtcNow, CellCount = bounds.Count,
             PropCount = objects.Length, ThumbnailPng = thumbnail.Png, PropScales = sizes.Count > 0 ? sizes : null,
+            ItemsV1 = BlueprintItems.Write(all),
             Included = SchematicShape.Encode(clipboard.Included, out shapeLost), HoldPoint = holdPoint,
         });
         return output.ToArray();
@@ -354,11 +358,18 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
             : ClipboardArgs.CopyPlace(ctx, ctx.Selection!.Bounds);
         var offset = from ?? default;
         chosen &= from is not null;
-        var (args, author, cellSize) = (ctx.Args, ctx.Caller.Name, ctx.World.CellSize);
+        var (args, author, cellSize) = (ctx.Args, "", ctx.World.CellSize);
+        if (clipboard.Props.Length > 0)
+        {
+            var saved = await BlueprintItems.Translate(ctx, Props, clipboard.Props.ToArray(), saving: true);
+            clipboard = BlueprintItems.Replace(clipboard, saved.Props);
+            note += saved.Note;
+        }
         // The picture, the packing and the header of a big build take a good part of a second: off the tick.
         BuiltFile? built;
         try { built = await ctx.OffTickTwice("shaper.schem.save", cancel => BuildFile(args, clipboard, name, author, cellSize, offset, chosen, includeTerrain, cancel)); }
         // A file over what one byte array holds ("Stream was too long"): the one size a Blueprint can't be.
+        catch (InvalidDataException) { return OperationOutcome.Refused(RefusalCode.TooLarge, ShaperLocale.In(ctx.Language, "ops.contents.limit")); }
         catch (IOException) { return OperationOutcome.Refused(RefusalCode.TooLarge, TooBigForOneBlueprintIn(ctx.Language)); }
         ctx.Cancel.ThrowIfCancellationRequested();
         if (built is not { } file) return OperationOutcome.Refused(RefusalCode.Nothing, ShaperLocale.In(ctx.Language, "ops.schem.nothing_without_terrain"));
