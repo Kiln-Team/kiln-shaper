@@ -595,7 +595,7 @@ have** (or type `leaveout=yes`) to skip missing items. You still need all the bl
 |---|---|---|
 | `requireMaterials` / `adminsBuildFree` | Survival building / admins don't pay | `false` |
 | `temporaryByDefault` | New changes go at the next restart | `false` |
-| `allowPastedChestLoot` | Copies of the world's loot chests may roll fresh loot. | `false` |
+| `allowPastedChestLoot` | Copies of the world's loot chests may roll fresh loot | `false` |
 | `historyEntries` / `historyCells` | Undo steps and cells kept per player. The newest change always stays undoable; 0 entries turns undo off | 64 / 25,165,824 |
 | `editMsPerTick` | Server time one big change may use each tick, in milliseconds (0.25 to 50); all big changes running at once share at most four times this | 2 |
 | `editChunksPerTick` | The most pieces of the world one change writes each tick (0: only the time counts) | 0 |
@@ -663,7 +663,7 @@ Kiln Shaper page: who may use Shaper, each group's tier, the limits, tool tuning
   you place, move or copy one outside; build a Flame Altar there first if it should stay.
 - **Props, loot chests and copies fitted to the ground can't be temporary.**
 - **Copies and Blueprints include loose items and container contents.** Older readers open the building without its items.
-  Unknown items are left out and counted when you paste. Gear keeps its level, rarity and upgrades when available.
+  Unknown items are left out and counted when you paste. Gear keeps its level, rarity and upgrades.
   Gems, dye and wear are left out. Undo of a paste takes full containers away again. If the items in one were changed
   since, Undo names it and changes nothing until you empty it. Redo of a paste places its containers without the items; Undo
   and Redo of a move carry them along.
