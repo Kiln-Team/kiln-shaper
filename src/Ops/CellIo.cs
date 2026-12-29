@@ -467,7 +467,7 @@ public static class CellIo
                                         : group.Options;
                                     if (!undoUnconfirmed(undoOpts, delayed)) unwithdrawnFailure = true;
                                 }
-                                r = ObjectCall.Fail(ShaperLocale.In(ctx.Language, "props.failed.empty_copy"));
+                                r = ObjectCall.Fail(r.ConfirmationFailure ?? ShaperLocale.In(ctx.Language, "props.failed.empty_copy"));
                             }
                         }
                     }
@@ -781,6 +781,7 @@ public readonly record struct ObjectCall(bool Done, string? Failure = null)
 {
     /// <summary>A placement whose tracked component write must succeed before we commit the transaction.</summary>
     internal Task<bool>? Confirmation { get; init; }
+    internal string? ConfirmationFailure { get; init; }
     /// <summary>Withdraws an unconfirmed placement before commit (or when no undo entry exists).</summary>
     internal Func<BuildOptions, bool, bool>? UndoUnconfirmed { get; init; }
     public static ObjectCall Ok => new(true);

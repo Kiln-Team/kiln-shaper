@@ -575,9 +575,9 @@ public sealed class CardFooterTests : IDisposable
     [InlineData("ko")]
     public void A_finished_copy_s_answer_with_every_note_shows_whole(string lang)
     {
-        // what the server says after a copy: the count, then what it left out or copied empty
+        // what the server says after a copy: the count, then what it left out or could not read
         string text = ShaperLocale.In(lang, "ops.clipboard.copied", 1_234_567, 123) + " " + ShaperLocale.In(lang, "ops.objects.reach_left_out_other", 12) +
-            " " + ShaperLocale.In(lang, "ops.objects.copied_empty");
+            " " + ShaperLocale.In(lang, "ops.contents.unread_other", 12);
         text = ShaperLocale.In(lang, "panel.copy.done", text, "Ctrl+V");
         Assert.EndsWith(lang == "ko" ? "키로 드세요." : "Ctrl+V takes it in hand.", text);
         foreach (float ts in new[] { 1f, 1.2f, 1.4f })

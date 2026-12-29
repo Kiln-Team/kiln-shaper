@@ -412,16 +412,31 @@ internal sealed class PropsBackendFake : IPropWorld
     public bool NotReady;
     /// <summary>Filled item slots per object (missing: 0; null: can't be read).</summary>
     public readonly Dictionary<EntityId, int?> ItemsIn = [];
-    /// <summary>copyDisplayedItems: the displays and what they hold.</summary>
+    /// <summary>the displays and what they hold.</summary>
     public readonly Fakes.FakeShelves Shelves = new();
-    public bool IsDisplay(EntityId entity) => Shelves.IsDisplay(entity);
-    public IReadOnlyList<Core.Clipboard.ShownItem>? Shown(EntityId entity) => Shelves.Shown(entity);
-    public IReadOnlyList<DisplaySlot>? Slots(EntityId entity) => Shelves.Slots(entity);
-    public Task<DisplaySlot?> Show(EntityId entity, Core.Clipboard.ShownItem item) => Shelves.Show(entity, item);
-    public Task<bool> TakeShown(EntityId entity, DisplaySlot expected, bool check) => Shelves.TakeShown(entity, expected, check);
+    public IReadOnlyList<Core.Clipboard.StoredItem>? Contents(EntityId entity) => Shelves.Contents(entity);
+    public IReadOnlyList<StoredSlot>? Slots(EntityId entity) => Shelves.Slots(entity);
+    public Task<StoredSlot?> PutItem(EntityId entity, Core.Clipboard.StoredItem item) => Shelves.PutItem(entity, item);
+    public Task<bool> Transfer(EntityId from, EntityId to, StoredSlot slot) => Shelves.Transfer(from, to, slot);
+    public Task<bool> TakeStored(EntityId entity, StoredSlot expected, bool check) => Shelves.TakeStored(entity, expected, check);
     public bool GearUpgradesAvailable => Shelves.Upgrades;
-    public readonly List<(Guid Template, WorldPosition At)> Loose = [];
-    public IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box) => Loose;
+    public readonly List<LooseObject> Loose = [];
+    public IReadOnlyList<LooseObject> LooseItems(CellBox box) => Loose;
+    public readonly Dictionary<EntityId, Core.Clipboard.LooseItem> Pickups = [];
+    public Core.Clipboard.LooseItem? Pickup(EntityId id) => Pickups.GetValueOrDefault(id);
+    public Task<EntityId> PutPickup(Core.Clipboard.LooseItem item, WorldPosition at, Quaternion turn)
+    {
+        var id = new EntityId(next++);
+        Pickups[id] = item;
+        Loose.Add(new(LooseObjects.Template, at, id));
+        Live[id] = PropsFixture.Chair(id, at) with { Template = LooseObjects.Template, Rotation = turn, Flags = PropFlags.None };
+        return Task.FromResult(id);
+    }
+    public bool TakePickup(EntityId id)
+    {
+        Loose.RemoveAll(i => i.Entity == id);
+        return Pickups.Remove(id) && Live.Remove(id);
+    }
     public readonly HashSet<EntityId> WorldsOwn = [];
     public bool IsWorldsOwn(EntityId entity) => WorldsOwn.Contains(entity);
     public int? ItemsInside(EntityId entity) => ItemsIn.TryGetValue(entity, out var n) ? n : 0;

@@ -274,7 +274,7 @@ public sealed class ChestSwitchTests
     {
         using var words = ShaperLocale.Scope(JsonLocale.FromFolder(Path.Combine(TuningTests.FindRoot(), "locales"), lang == "ko" ? "ko-kr" : "en-us"));
         string Say(string key, params object[] args) => ShaperLocale.In(lang, key, args);
-        string before = Say("ops.kernel.nothing_to_change", "X 3.") + " " + Say("ops.objects.copied_empty"), after = " " + Say("ops.objects.undo_normal_size_other", 1234);
+        string before = Say("ops.kernel.nothing_to_change", "X 3.") + " " + Say("ops.contents.unread_other", 12), after = " " + Say("ops.objects.undo_normal_size_other", 1234);
         foreach (var (full, unknown) in new[] { (1, 0), (0, 1), (1, 1), (1234, 0), (2, 1_234_567) })
         {
             string kept = "";

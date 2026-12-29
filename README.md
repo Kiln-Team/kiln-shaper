@@ -590,8 +590,7 @@ free.
 |---|---|---|
 | `requireMaterials` / `adminsBuildFree` | Survival building / admins don't pay | `false` |
 | `temporaryByDefault` | New changes go at the next restart | `false` |
-| `allowPastedChestLoot` | Copies of the world's loot chests may roll fresh loot. Copying never copies what was inside | `false` |
-| `copyDisplayedItems` | Copy, Cut and Repeat bring along what coasters, plates, weapon stands and other displays show. **This doubles items.** Never what chests hold, nothing while `requireMaterials` is on, and never into a Blueprint | `false` |
+| `allowPastedChestLoot` | Copies of the world's loot chests may roll fresh loot. | `false` |
 | `historyEntries` / `historyCells` | Undo steps and cells kept per player. The newest change always stays undoable; 0 entries turns undo off | 64 / 25,165,824 |
 | `editMsPerTick` | Server time one big change may use each tick, in milliseconds (0.25 to 50); all big changes running at once share at most four times this | 2 |
 | `editChunksPerTick` | The most pieces of the world one change writes each tick (0: only the time counts) | 0 |
@@ -658,8 +657,8 @@ Kiln Shaper page: who may use Shaper, each group's tier, the limits, tool tuning
 - **Props outside a base go at the next restart.** The game keeps placed objects only inside a base. Shaper says so when
   you place, move or copy one outside; build a Flame Altar there first if it should stay.
 - **Props, loot chests and copies fitted to the ground can't be temporary.**
-- **Loose items can't be copied,** such as the potions and food that lie about in the world's houses. A copy says how many
-  it left out. Books on shelves come along.
+- **Copies include loose items and container contents.** Gear keeps its level, rarity and upgrades when available.
+  Gems, dye and wear are left out. Undo leaves a container with changed contents alone. Redo brings containers back empty.
 - **A Return Beacon works only where the game put it.** Copies and Blueprints leave it out, Cut and Move leave it where it
   is, and Clear and **Remove objects** never take the world's own.
 - **Picking an object up by hand places a fresh one** where you put it down, so an object with items or special settings

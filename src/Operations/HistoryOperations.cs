@@ -45,8 +45,7 @@ public abstract class HistoryStepOperation : ShaperOperation
         if (!ctx.World.Available) return OperationOutcome.Refused(RefusalCode.Unavailable, ctx.World.WhyUnavailableIn(language));
         if (MaterialCostGate.IsActive(ctx))
             return OperationOutcome.Refused(RefusalCode.InsufficientMaterials, ShaperLocale.In(language, "ops.history_step.survival_disabled"));
-        string owner = ctx.State.HistoryOwner;
-        var list = Forward ? ctx.World.RedoHistory(owner) : ctx.World.History(owner);
+        var list = PickupHistory.List(ctx.State, ctx.World, Forward);
         int count;
         if (ctx.Args.Get("to") is { } to)
         {
@@ -99,14 +98,14 @@ public abstract class HistoryStepOperation : ShaperOperation
         // The pipeline holds this player's edit slot for the entire queued/paced reversal. Kiln does a small step right inside
         // the call, so many of them are spread over ticks here.
         var note = Props.PropHistory.Listen();
-        bool emptyAgain = false; // a redo brought back displays that an undo had emptied
+        bool emptyAgain = false; // a redo brought back containers that an undo had emptied
         var done = new List<HistoryStep>();
         OperationOutcome? stopped = null;
         var turns = new CellIo.Pacer(ctx, int.MaxValue, throwOnCancel: false);
         for (int i = 0; i < count && (i == 0 || !ctx.Cancel.IsCancellationRequested); i++)
         {
             await turns.Step();
-            var next = (Forward ? ctx.World.RedoHistory(owner) : ctx.World.History(owner)).FirstOrDefault();
+            var next = (PickupHistory.List(ctx.State, ctx.World, Forward)).FirstOrDefault();
             if (next is null) break;
             var no = await MayNot(ctx, areas, next, turns);
             if (ctx.Cancel.IsCancellationRequested) // while it waited: nothing of this step is done
@@ -115,10 +114,10 @@ public abstract class HistoryStepOperation : ShaperOperation
                 break;
             }
             if (no is not null) { stopped = no; break; }
-            // copyDisplayedItems: what that paste put into its displays goes with them.
-            if (!Forward) await Props.Displays.TakeBackAsync(ctx, next.JournalId);
+            // what that paste put into its containers goes with them.
+            if (!Forward) await Props.ContainerItems.TakeBackAsync(ctx, next.JournalId);
             HistoryStep? step;
-            try { step = Forward ? await ctx.World.Redo(owner) : await ctx.World.Undo(owner); }
+            try { step = await PickupHistory.Reverse(ctx, next, Forward); }
             catch (Exception e) when (e is BuildException or KilnUnavailableException or TimeoutException or OutOfMemoryException || done.Count > 0)
             {
                 // Kiln stops when part of the area isn't loaded, or when memory runs out. What it put back so far stays, and the change
@@ -129,7 +128,7 @@ public abstract class HistoryStepOperation : ShaperOperation
             }
             if (step is null) break;
             done.Add(step);
-            emptyAgain |= Forward && Props.Displays.CameBackEmpty(ctx.Services, next.JournalId);
+            emptyAgain |= Forward && Props.ContainerItems.CameBackEmpty(ctx.Services, next.JournalId);
             if (!step.Complete && step.CellsRestored == 0) break;
         }
         if (done.Count == 0)
@@ -167,7 +166,7 @@ public abstract class HistoryStepOperation : ShaperOperation
         if (text.Length == whole && done.Any(s => !s.Complete))
             text += " " + (Forward ? ShaperLocale.In(language, "ops.history_step.part_not_redone") : ShaperLocale.In(language, "ops.history_step.part_not_undone"));
         text += note.Text(language); // an object that came back without its item
-        if (emptyAgain) text += " " + ShaperLocale.In(language, "ops.displays.redone_empty");
+        if (emptyAgain) text += " " + ShaperLocale.In(language, "ops.contents.redone_empty");
         if (stopped is not null) text += " " + stopped.Text;
         if (done.Count < count) text += " " + ShaperLocale.In(language, "ops.history_step.stopped_after", done.Count, count);
         var data = new ShaperArgs().Set("steps", done.Count).Set("cells", restored).Set("kept", kept);
@@ -270,8 +269,8 @@ public sealed class HistoryOperation : ShaperOperation
     public override Task<OperationOutcome> RunAsync(OperationContext ctx)
     {
         if (!ctx.World.Available) return No(RefusalCode.Unavailable, ctx.World.WhyUnavailableIn(ctx.Language));
-        var undo = ctx.World.History(ctx.State.HistoryOwner);
-        var redo = ctx.World.RedoHistory(ctx.State.HistoryOwner);
+        var undo = PickupHistory.List(ctx.State, ctx.World, false);
+        var redo = PickupHistory.List(ctx.State, ctx.World, true);
         int total = undo.Count + redo.Count;
         var (offset, limit) = ResultPages.Read(ctx.Args, PageRows, total);
         int undoFrom = Math.Min(offset, undo.Count), undoShown = Math.Clamp(undo.Count - undoFrom, 0, limit);

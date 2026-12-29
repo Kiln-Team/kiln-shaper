@@ -40,11 +40,8 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         catch (ArgumentException) { return null; }
         return Read(ctx, action is "cut" or "move" ? AreaObjectUse.Move : AreaObjectUse.Copy);
 
-        async Task Read(OperationContext c, AreaObjectUse use) => warmed.AddOrUpdate(c, await AreaObjects.PickAsync(c, Props, use, TakesShown(c, action)));
+        async Task Read(OperationContext c, AreaObjectUse use) => warmed.AddOrUpdate(c, await AreaObjects.PickAsync(c, Props, use, action == "move"));
     }
-    /// <summary>The copy <paramref name="action"/> makes brings what displays show (copyDisplayedItems). A Blueprint never does,
-    /// and a move leaves it as it was.</summary>
-    private static bool TakesShown(OperationContext ctx, string action) => action is "copy" or "cut" or "stack" && Displays.On(ctx);
     private const string PreviewKey = "m11.clipboard.preview";
 
     /// <summary>1.5.1: in the answer to a turn or mirror (R, M, the panel's chips, <c>//rotate</c> and <c>//flip</c> typed in
@@ -147,6 +144,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         SPasteMode mode = ClipboardArgs.Mode(ctx.Args);
         CellClipboard? clipboard = null;
         PlacedProp[] originals = [];
+        AreaObjectPick pick = AreaObjectPick.None;
         CellBox readBox;
         SCellPos step = default;
         CellBox moved = default;
@@ -221,8 +219,8 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             ClipboardArgs.CheckBox(readBox, action);
             // refused before anything is read
             if (action is "copy" or "cut" or "save") _ = ClipboardArgs.ChosenPoint(ctx, readBox);
-            var pick = warmed.TryGetValue(ctx, out var read) ? read
-                : AreaObjects.Pick(ctx, Props, action is "cut" or "move" ? AreaObjectUse.Move : AreaObjectUse.Copy, TakesShown(ctx, action));
+            pick = warmed.TryGetValue(ctx, out var read) ? read
+                : AreaObjects.Pick(ctx, Props, action is "cut" or "move" ? AreaObjectUse.Move : AreaObjectUse.Copy, action == "move");
             originals = pick.Taken;
             keptItems = pick.KeptItems;
             note += pick.Note;
@@ -270,7 +268,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         ClipboardArgs.CheckBox(readBox, action);
         if (action is "cut") (offset, chosen) = ClipboardArgs.CopyPlace(ctx, readBox);
         return new(action, readBox, footprint, clipboard, originals, step, count, air, mode, note, offset)
-        { Chosen = chosen, Transform = transform, Deferred = deferred, SourceProps = sourceProps.Length, SourceRevision = ClipboardRevision(ctx), KeptItems = keptItems, Places = places };
+        { Pick = pick, Chosen = chosen, Transform = transform, Deferred = deferred, SourceProps = sourceProps.Length, SourceRevision = ClipboardRevision(ctx), KeptItems = keptItems, Places = places };
     }
 
     /// <summary>perf-mod: a paste source whose cells can wait: its size, props and copy offset now (for the footprint),
@@ -360,8 +358,11 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
                 }
                 var records = w.Originals.Select(p => ClipboardProps.Record(ctx, p)).ToArray();
                 // Read on the tick, before the plan: the copies of these records, and what is placed from them, keep the items.
-                if (TakesShown(ctx, w.Action) && !(ctx.PreviewOnly && w.Action == "copy"))
-                    w.Unread = await Displays.ReadAsync(ctx, Props, w.Originals, records);
+                if (w.Pick.Pickups is { } loose)
+                    for (int i = 0; i < records.Length; i++)
+                        if (loose.TryGetValue(w.Originals[i].Entity, out var item)) records[i] = records[i] with { Pickup = item };
+                if (w.Action != "move" && !(ctx.PreviewOnly && w.Action == "copy"))
+                    w.Unread = w.Pick.Unread + await ContainerItems.ReadAsync(ctx, Props, w.Originals, records, w.Pick.Filled);
                 Dictionary<ulong, WorldAabb>? measuredColliders = null;
                 if (w.Action is "copy" or "cut" or "save" && w.Originals.Length > 0 && Props is ISitePropBoundsProvider boundsProvider)
                     measuredColliders = MeasureColliders(ctx, boundsProvider, w.ReadBox, w.Originals);
@@ -416,7 +417,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             ctx.Cancel.ThrowIfCancellationRequested();
             if (w.Action is "copy" or "save")
                 return ctx.PreviewOnly ? OperationOutcome.Done(ShaperLocale.In(ctx.Language, "ops.clipboard.ready_to_copy"), data: PreviewMarkers.Box(w.ReadBox, ctx.World, OperationText.Name(this, ctx.Language)))
-                    : await Captured(ctx, w.Captured!, w.Note + Displays.Unread(ctx.Language, w.Unread));
+                    : await Captured(ctx, w.Captured!, w.Note + ContainerItems.Unread(ctx.Language, w.Unread));
             // Asked at each run, a frozen preview's too: what stands there may have changed since.
             w.Placing = w.Action is "paste" or "stack" ? await NotYetThere(ctx, w.Edit!.PropsToPlace) : w.Edit!.PropsToPlace;
             if (await ValidateProps(ctx, w) is { } denied) return OperationOutcome.Refused(RefusalCode.WorldRefused, denied);
@@ -424,7 +425,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             if (ctx.OnTop?.Refusal(plan) is { } inTheWay) return inTheWay;
             var data = plan.Data().Set("props", w.Placing.Count + w.Edit.PropsToRemove.Count);
             int standing = w.Edit.PropsToPlace.Count - w.Placing.Count;
-            string note = w.Note + Displays.Unread(ctx.Language, w.Unread) + (standing > 0 ? " " + ShaperLocale.In(ctx.Language, "ops.clipboard.already_there", AreaObjects.Objects(ctx.Language, standing)) : "") +
+            string note = w.Note + ContainerItems.Unread(ctx.Language, w.Unread) + (standing > 0 ? " " + ShaperLocale.In(ctx.Language, "ops.clipboard.already_there", AreaObjects.Objects(ctx.Language, standing)) : "") +
                 OutsideBases.Note(ctx, w.Placing.Select(p => ClipboardProps.Position(ctx, p)).ToArray());
             if (ctx.PreviewOnly)
             {
@@ -487,10 +488,10 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
                 return done.Ok ? done with { Data = data } : done;
             }
             w.Filling.Clear();
+            w.Loose.Clear();
             var placed = await WithObjectsPaced(ctx, w, plan, data, payment!, note);
-            // The items go into the new displays once the objects stand; a cut takes displays away and fills none.
-            if (!placed.Ok || w.Filling.Count == 0) return placed;
-            return placed with { Text = placed.Text + await Displays.FillAsync(ctx, Props, w.Filling, placed.JournalId) };
+            if (!placed.Ok) return placed;
+            return placed with { Text = placed.Text + await ContainerItems.FillAsync(ctx, Props, w.Filling, placed.JournalId) };
         }
         catch (Exception e) when (e is ArgumentException or OverflowException or InvalidDataException or KilnUnavailableException or NotSupportedException or TimeoutException or BuildException)
         { return Refusal(e, ctx.Language); }
@@ -503,22 +504,39 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
     /// or move, which goes back whole.</summary>
     private async Task<OperationOutcome> WithObjectsPaced(OperationContext ctx, Work w, KernelPlan plan, ShaperArgs data, MaterialPayment payment, string note)
     {
-        bool confirmed = AreaObjects.Confirmed(ctx);
+        bool confirmed = w.Action == "cut" && AreaObjects.Confirmed(ctx);
         var placing = new List<Func<BuildOptions, ObjectCall>>(w.Placing.Count);
-        // From the ground up: what carries an object stands before it.
-        foreach (var (p, at) in w.Placing.Select(p => (Object: p, At: ClipboardProps.Position(ctx, p))).OrderBy(p => p.At.Y))
+        var carrying = new Dictionary<EntityId, PropRecord>();
+        var originals = w.Originals.ToDictionary(p => (ulong)p.Entity.Value);
+        // A move's two lists are in source order, even when placement later goes from the ground up.
+        foreach (var (p, i) in w.Placing.Select((p, i) => (p, i)).OrderBy(t => t.p.Position.Y))
         {
-            var template = Props.Catalogue.ResolveObject(p.Template)!;
-            var turn = ClipboardProps.Rotation(p);
-            var size = PropScales.ToPlace(p.Scale);
-            var shown = w.Action is "paste" or "stack" ? p.Shown : null;
-            placing.Add(options => PlaceCopy(ctx, w, template, at, turn, options, size, shown));
+            var source = w.Action == "move" ? originals[w.Edit!.PropsToRemove[i].SourceId] : null;
+            if (p.Pickup is { } item)
+            {
+                w.Loose.Add(new(item, source, new(ClipboardProps.Position(ctx, p), ClipboardProps.Rotation(p))));
+                continue;
+            }
+            if (source is not null && w.Carry.ContainsKey(source.Entity)) { carrying.Add(source.Entity, p); continue; }
+            placing.Add(options => PlaceCopy(ctx, w, p, options, source));
         }
         string goAhead = "";
         var removing = new List<Func<BuildOptions, ObjectCall>>(w.Going.Length);
         foreach (var was in w.Going)
         {
             var entity = was.Entity;
+            if (w.Pick.Pickups?.GetValueOrDefault(entity) is { } item)
+            {
+                if (w.Action == "cut") w.Loose.Add(new(item, was, null));
+                removing.Add(_ => ObjectCall.Skip);
+                continue;
+            }
+            if (carrying.TryGetValue(entity, out var target))
+            {
+                removing.Add(options => Props.Get(entity) != was ? ObjectCall.Fail(ShaperLocale.In(ctx.Language, "ops.clipboard.object_changed"))
+                    : PlaceCopy(ctx, w, target, options, was, w.Carry[entity]));
+                continue;
+            }
             removing.Add(options =>
             {
                 if (Props.Get(entity) != was || !confirmed && Props.ItemsInside(entity) is not 0)
@@ -549,6 +567,21 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         {
             string failRefund = await MaterialCostGate.RefundUnusedAsync(ctx, payment, edit.PutBack, result.CellsChanged, tracker?.Written);
             return OperationOutcome.Refused(RefusalCode.WorldRefused, failure + " " + KernelOperation.PutBackWords(ctx, edit.PutBack) + goAhead + failRefund);
+        }
+        if (w.Loose.Count > 0 && !result.RollbackComplete && (result.Succeeded || result.Partial) &&
+            (w.Action is "cut" or "move" || !MaterialCostGate.IsActive(ctx)))
+        {
+            var inverse = new List<PickupHistory.Change>();
+            var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx), throwOnCancel: false);
+            foreach (var change in w.Loose)
+            {
+                await pace.Step();
+                if (ctx.Cancel.IsCancellationRequested && !whole) break;
+                if (await PickupHistory.Apply(Props, change) is { } back) inverse.Add(back);
+            }
+            result = result with { JournalId = PickupHistory.Record(ctx, Props, result.JournalId, inverse) };
+            edit.Done += inverse.Count;
+            note += ContainerItems.Missed(ctx.Language, w.Loose.Count - inverse.Count);
         }
         string refundNote = await MaterialCostGate.RefundUnusedAsync(ctx, payment, result.RollbackComplete, result.CellsChanged, tracker?.Written);
         // review: objects placed before the cancel came count too, even with no cell written yet.
@@ -613,13 +646,14 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         foreach (var p in w.Placing)
         {
             await pace.Step();
-            if (Props.Catalogue.ResolveObject(p.Template) is null) return ShaperLocale.In(ctx.Language, "ops.clipboard.unplaceable") + AreaObjects.LeaveOutLine(ctx);
+            if (p.Pickup is not null ? p.Template != LooseObjects.Template : Props.Catalogue.ResolveObject(p.Template) is null) return ShaperLocale.In(ctx.Language, "ops.clipboard.unplaceable") + AreaObjects.LeaveOutLine(ctx);
             if (!PropScales.IsNormal(p.Scale) && !Props.ScaleAvailable)
                 return ShaperLocale.In(ctx.Language, "ops.clipboard.no_sizes") + AreaObjects.LeaveOutLine(ctx);
             if (!w.Footprint.Contains(ctx.World.CellOf(ClipboardProps.Position(ctx, p)))) return ShaperLocale.In(ctx.Language, "ops.clipboard.outside_checked");
             if (zones && Props.MayChange(ctx.Caller.Player, ClipboardProps.Position(ctx, p), false) is { Ok: false } denied) return denied.TextFor(ctx);
         }
-        bool confirmed = AreaObjects.Confirmed(ctx);
+        bool confirmed = w.Action == "cut" && AreaObjects.Confirmed(ctx);
+        w.Carry.Clear();
         var removed = w.Edit.PropsToRemove.Select(r => r.SourceId).ToHashSet();
         foreach (var p in w.Originals)
         {
@@ -628,30 +662,49 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             if (Props.Get(p.Entity) != p) return ShaperLocale.In(ctx.Language, "ops.clipboard.object_changed");
             if (Props.IdentityState(p.Entity) != PropIdentityState.None) return ShaperLocale.In(ctx.Language, "ops.clipboard.special_settings") + AreaObjects.LeaveOutLine(ctx);
             // Items put in a container after the preview (or while the area was read) would be destroyed with it.
-            if (!confirmed && Props.ItemsInside(p.Entity) is not 0) return ShaperLocale.In(ctx.Language, "ops.clipboard.container_changed");
+            if (w.Pick.Pickups?.TryGetValue(p.Entity, out var loose) == true)
+            {
+                if (Props.Pickup(p.Entity) != loose) return ShaperLocale.In(ctx.Language, "ops.clipboard.object_changed");
+            }
+            else if (Props.ItemsInside(p.Entity) is var inside && inside is not 0)
+            {
+                if (w.Action == "move" && inside > 0 && Props.Slots(p.Entity) is { Count: > 0 } slots && slots.Count == inside)
+                    w.Carry[p.Entity] = slots;
+                else if (!confirmed) return ShaperLocale.In(ctx.Language, "ops.clipboard.container_changed");
+                else if (w.Edit.PropsToRemove.First(r => r.SourceId == p.Entity.Value).Contents is not { } copied ||
+                    Props.Contents(p.Entity) is not { } now || !now.SequenceEqual(copied))
+                    return ShaperLocale.In(ctx.Language, "ops.clipboard.container_changed");
+            }
             if (zones && Props.MayChange(ctx.Caller.Player, p.Position, true) is { Ok: false } denied) return denied.TextFor(ctx);
             w.Attached[p.Entity] = Props.AttachedTo(p.Entity);
         }
         return null;
     }
-    /// <summary>The objects the edit places or removes (a move counts once), for the group's <c>MaxPropsPerEdit</c>.</summary>
-    private ObjectCall PlaceCopy(OperationContext ctx, Work w, PropTemplate template, WorldPosition at,
-        System.Numerics.Quaternion turn, BuildOptions options, float? size, IReadOnlyList<ShownItem>? shown)
+    private ObjectCall PlaceCopy(OperationContext ctx, Work w, PropRecord p, BuildOptions options, PlacedProp? before,
+        IReadOnlyList<StoredSlot>? carry = null)
     {
-        var id = Props.Place(template, at, turn, uint.MaxValue, options, size);
+        var template = Props.Catalogue.ResolveObject(p.Template)!;
+        uint own = before is not null || !MaterialCostGate.IsActive(ctx) ? ContainerItems.OwnItem(p.ItemId) : uint.MaxValue;
+        var id = Props.Place(template, ClipboardProps.Position(ctx, p), ClipboardProps.Rotation(p), own, options, PropScales.ToPlace(p.Scale));
         if (id.IsNone) return ObjectCall.Fail(ShaperLocale.In(ctx.Language, "ops.clipboard.place_failed"));
-        if (shown is not null) w.Filling.Add((id, shown));
-        if (w.Action is "paste" or "stack" or "move" && PastedChestLoot.Applies(template.Name, ctx.Services?.Settings.AllowPastedChestLoot == true))
+        if (p.Contents is { } items) w.Filling.Add((id, items));
+        bool suppress = PastedChestLoot.Applies(template.Name, ctx.Services?.Settings.AllowPastedChestLoot == true);
+        var copy = before is not null || suppress ? Props.Get(id) : null;
+        if (before is not null && copy is not null && carry is null) Props.Moved(before, copy);
+        if (!suppress && carry is null) return ObjectCall.Ok;
+        return ObjectCall.Ok with
         {
-            var copy = Props.Get(id);
-            return ObjectCall.Ok with
-            {
-                Confirmation = Props.SuppressRandomLoot(id),
-                UndoUnconfirmed = (undoOpts, delayed) => copy is not null && Props.Get(id) == copy
-                    && Props.TryRemove(id, undoOpts, keepFilled: delayed) == PropRemoval.Removed,
-            };
+            Confirmation = Confirm(),
+            ConfirmationFailure = carry is null ? null : ShaperLocale.In(ctx.Language, "ops.clipboard.container_changed"),
+            UndoUnconfirmed = (undoOpts, delayed) => copy is not null && Props.Get(id) == copy
+                && Props.TryRemove(id, undoOpts, keepFilled: delayed) == PropRemoval.Removed,
+        };
+
+        async Task<bool> Confirm()
+        {
+            if (suppress && !await Props.SuppressRandomLoot(id)) return false;
+            return carry is null || copy is not null && await ContainerItems.CarryAsync(ctx, Props, before!, copy, carry, options);
         }
-        return ObjectCall.Ok;
     }
 
     private static int ObjectChanges(Work w) => w.Action switch
@@ -714,10 +767,12 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         /// <summary>A cut's offset is from a point the player chose.</summary>
         public bool Chosen { get; init; }
         public CellClipboard? Captured { get; set; }
-        /// <summary>Displays of the copied objects that couldn't be read.</summary>
+        public AreaObjectPick Pick { get; init; } = AreaObjectPick.None;
+        public Dictionary<EntityId, IReadOnlyList<StoredSlot>> Carry { get; } = [];
+        public List<PickupHistory.Change> Loose { get; } = [];
         public int Unread { get; set; }
-        /// <summary>The new displays this run places, with what each is to show.</summary>
-        public List<(EntityId Entity, IReadOnlyList<ShownItem> Shown)> Filling { get; } = [];
+        /// <summary>New containers with the items to put in each.</summary>
+        public List<(EntityId Entity, IReadOnlyList<StoredItem> Contents)> Filling { get; } = [];
         public ClipboardEdit? Edit { get; set; }
         /// <summary>The objects of <see cref="Edit"/> this run places: those not standing there already.</summary>
         public IReadOnlyList<PropRecord> Placing { get; set; } = [];

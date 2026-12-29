@@ -248,7 +248,7 @@ public sealed class SchemOperation(IPropWorld props) : ClipboardOperation(props)
         schematic.Props.Select((p, i) =>
         {
             var angles = ClipboardProps.Angles(p.Rotation);
-            return new PropRecord(p.Template, p.Offset / (float)schematic.CellSize, angles.Yaw, angles.Pitch, angles.Roll, IsAsymmetric: true, ItemId: p.ItemId,
+            return new PropRecord(p.Template, p.Offset / (float)schematic.CellSize, angles.Yaw, angles.Pitch, angles.Roll, IsAsymmetric: true, ItemId: 0,
                 Scale: sizes?.GetValueOrDefault(i, 1f) ?? 1f);
         }).ToArray();
 

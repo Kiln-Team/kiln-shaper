@@ -90,7 +90,8 @@ internal sealed class HistoryAreas
     /// entries that are gone.</summary>
     public void Settle(PlayerShaperState state, IShaperWorld world)
     {
-        var history = world.History(state.HistoryOwner);
+        var history = PickupHistory.List(state, world, false);
+        PickupHistory.Settle(state, world, open.Count > 0 && history.Any(e => !byEntry.ContainsKey(e.JournalId)));
         Part[]? noted = null;
         if (open.Count > 1) ForgetIdleDab(); // a lone one made no entry; if there is a new one all the same, its area is all anybody knows
         foreach (var entry in history)
@@ -98,7 +99,7 @@ internal sealed class HistoryAreas
         open.Clear();
         stroke = 0;
         if (byEntry.Count <= history.Count) return;
-        var alive = history.Concat(world.RedoHistory(state.HistoryOwner)).Select(e => e.JournalId).ToHashSet();
+        var alive = history.Concat(PickupHistory.List(state, world, true)).Select(e => e.JournalId).ToHashSet();
         foreach (long gone in byEntry.Keys.Where(id => !alive.Contains(id)).ToArray()) byEntry.Remove(gone);
     }
 

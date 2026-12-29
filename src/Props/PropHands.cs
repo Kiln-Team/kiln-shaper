@@ -214,7 +214,6 @@ internal static class PropHands
     {
         string note = "";
         if ((props.IdentityState(prop.Entity) & PropIdentityState.LootChest) != 0) note += " " + ShaperLocale.In(language, "props.hands.copy_plain_chest");
-        if (props.ItemsInside(prop.Entity) > 0) note += " " + ShaperLocale.In(language, "props.hands.copy_empty");
         return note;
     }
 

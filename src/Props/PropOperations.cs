@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Kiln;
+using KilnShaper.Core.Clipboard;
 using KilnShaper.Operations;
 using KilnShaper.Ops;
 using KilnShaper.Panel;
@@ -177,6 +178,9 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
         // Revalidate catalog exclusions and identities after planning; never silently edit a changed/reused entity.
         // prop-hands: a hands-on put-down never takes confirm: a fresh put-down only ever moves an empty object.
         // PERF-6: checked at the pace of an area edit's objects (CellIo.Pacer).
+        var contents = new Dictionary<EntityId, IReadOnlyList<StoredItem>>();
+        var filling = new List<(EntityId Entity, IReadOnlyList<StoredItem> Contents)>();
+        int unread = 0;
         bool removes = Id == "prop-delete";
         var attached = new List<EntityId?>(removes ? plan.Changes.Length : 0);
         bool confirmed = plan.Held is null && AreaObjects.Confirmed(context);
@@ -195,6 +199,11 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
                 return OperationOutcome.Refused(RefusalCode.WorldRefused, ShaperLocale.In(language, "props.refusals.container_changed"));
             if (Denied(context, change) is { } denied)
                 return denied;
+            if (Id == "prop-duplicate" && change.Before is { } original && Props.ItemsInside(original.Entity) is not 0)
+            {
+                if (Props.Contents(original.Entity) is { Count: > 0 } held) contents[original.Entity] = held;
+                else unread++;
+            }
             if (removes) attached.Add(Props.AttachedTo(change.Before!.Entity));
         }
         // The game soon destroys an object when the one it is attached to goes (RemovalOrder). Removals go over ticks, what is
@@ -307,10 +316,13 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
                 return await FinishFailure(placed == EntityId.None && change.Template is not null
                     ? ShaperLocale.In(language, "props.failed.place") : ShaperLocale.In(language, "props.failed.remove"));
             }
+            if (change.Before is { } from && contents.TryGetValue(from.Entity, out var items)) filling.Add((placed, items));
             if (placed != EntityId.None) { lastPlaced = placed; stand.Add(change.Position); }
             changed++;
         }
-        string outsideBase = OutsideBases.Note(context, stand);
+        long committed = group.Commit();
+        string outsideBase = OutsideBases.Note(context, stand) + ContainerItems.Unread(language, unread) +
+            await ContainerItems.FillAsync(context, Props, filling, committed);
         string itemsNote = AreaObjects.ItemsNote(context, holds, unreadable);
         if (plan.Held is { } put)
         {
@@ -320,14 +332,14 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
             var answer = new ShaperArgs().Set("kind", "prop-held").Set("held", put.Token).Set("entity", (long)source.Entity.Value)
                 .Set("placed", (long)lastPlaced.Value);
             Chosen(answer);
-            return OperationOutcome.Done(text + plan.Note + outsideBase, journal: group.Commit(), data: answer);
+            return OperationOutcome.Done(text + plan.Note + outsideBase, journal: committed, data: answer);
         }
         string did = ClearsObjects(context)
             ? ShaperLocale.In(language, "ops.kernel.did", OperationText.Name(this, language), ShaperLocale.In(language, "ops.kernel.what.removed", AreaObjects.Objects(language, changed)))
             : changed == 1 ? ShaperLocale.In(language, "props.done_one", OperationText.Name(this, language), changed)
             : ShaperLocale.In(language, "props.done_other", OperationText.Name(this, language), changed);
         return OperationOutcome.Done(did + plan.Note + Stayed(language, stayed) + itemsNote + outsideBase + HoldWarning(language),
-            journal: group.Commit(), data: Chosen(new ShaperArgs()));
+            journal: committed, data: Chosen(new ShaperArgs()));
 
         ShaperArgs Chosen(ShaperArgs data)
         {
@@ -551,8 +563,8 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
                     new WorldPosition(prop.Position.X + delta.X, prop.Position.Y + delta.Y, prop.Position.Z + delta.Z) : prop.Position;
                 PropGeometry.Validate(target);
                 var rotation = Id == "prop-rotate" ? Quaternion.Normalize(turn * prop.Rotation) : prop.Rotation;
-                // Moving a prop preserves its existing refund exactly. Copying is a new creative placement.
-                uint item = Id == "prop-duplicate" ? (refund ? template.ItemId : uint.MaxValue) : prop.ItemId is 0 or uint.MaxValue ? uint.MaxValue : prop.ItemId;
+
+                uint item = Id == "prop-duplicate" && MaterialCostGate.IsActive(c) ? uint.MaxValue : ContainerItems.OwnItem(prop.ItemId);
                 changes.Add(new(prop, Id == "prop-delete" ? null : template, target, rotation, item, Id != "prop-duplicate",
                     Id == "prop-duplicate" && (Props.IdentityState(prop.Entity) & PropIdentityState.LootChest) != 0, scale));
             }
@@ -702,8 +714,8 @@ public abstract class PropEditOperation(IPropWorld props) : IShaperOperation, IS
         float scale = inPlace ? PropScales.Uniform(prop.Scale) is { } own && !PropScales.IsNormal(own) ? own : 1
             : PropScales.Keep(prop.Scale, Props.ScaleAvailable, ShaperLocale.In(language, "props.hands.stretched_put"),
                 ShaperLocale.In(language, "props.hands.resized"));
-        // A move keeps its refund exactly; a copy is a new creative placement (its refund needs the refund node).
-        uint item = copy ? (refund ? template.ItemId : uint.MaxValue) : prop.ItemId is 0 or uint.MaxValue ? uint.MaxValue : prop.ItemId;
+
+        uint item = copy && MaterialCostGate.IsActive(c) ? uint.MaxValue : ContainerItems.OwnItem(prop.ItemId);
         var change = new Change(prop, template, target, rotation, item, Remove: !copy && !inPlace,
             PlainChestCopy: copy && (Props.IdentityState(prop.Entity) & PropIdentityState.LootChest) != 0, Scale: scale) { InPlace = inPlace };
         // s8-1218: Kiln 32.18's undo puts the object back at the size it had, so a move needs no size note.

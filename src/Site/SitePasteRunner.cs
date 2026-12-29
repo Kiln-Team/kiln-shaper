@@ -140,8 +140,21 @@ internal static class SitePasteRunner
         var effectiveOffset = turns != 0 ? ClipboardArgs.Turned(offset, clipboard.Bounds, turns * 90) : offset;
         var at = ClipboardArgs.Target(ctx, effectiveOffset);
 
+        var loose = new List<PickupHistory.Change>();
         if (includeProps && clipboard.Props.Length > 0)
         {
+            foreach (var p in clipboard.Props)
+            {
+                if (p.Pickup is not { } item) continue;
+                var pos = p.Position;
+                int sx = clipboard.Bounds.SizeX, sz = clipboard.Bounds.SizeZ;
+                for (int i = 0; i < turns; i++) { pos = new(pos.Z, pos.Y, sx - pos.X); (sx, sz) = (sz, sx); }
+                var atWorld = ClipboardProps.Position(ctx, p with { Position = pos + new Vector3(at.X, at.Y, at.Z) });
+                if (props.MayChange(ctx.Caller.Player, atWorld, false) is { Ok: false } denied)
+                    return OperationOutcome.Refused(RefusalCode.WorldRefused, denied.TextFor(ctx));
+                loose.Add(new(item, null, new(atWorld, ClipboardProps.Rotation(p with { Yaw = p.Yaw + turns * Math.PI / 2 }))));
+            }
+            if (loose.Count > 0) clipboard = clipboard.WithoutProps(p => p.Pickup is not null);
             foreach (var p in clipboard.Props)
             {
                 if (!PropScales.IsNormal(p.Scale))
@@ -201,7 +214,7 @@ internal static class SitePasteRunner
         var materialCounts = MaterialCountsOf(evaluated.Plan);
         var costEval = MaterialCostGate.Evaluate(ctx, materialCounts, evaluated.Plan.Footprint);
 
-        propNote += OutsideBases.Note(ctx, evaluated.Plan.Props.Select(p => p.Position).ToArray());
+        propNote += OutsideBases.Note(ctx, evaluated.Plan.Props.Select(p => p.Position).Concat(loose.Select(p => p.Put!.At)).ToArray());
 
         if (ctx.PreviewOnly)
         {
@@ -216,7 +229,7 @@ internal static class SitePasteRunner
         if (confirmed is not null && await ctx.OffTick("shaper.site.compare", cancel => Fingerprint(evaluated.Plan, cancel)) != confirmed.Fingerprint)
             return OperationOutcome.Refused(RefusalCode.WorldRefused, ShaperLocale.In(ctx.Language, "site.errors.preview_stale"));
 
-        if (evaluated.Plan.Writes.Count == 0 && evaluated.Plan.Props.Count == 0)
+        if (evaluated.Plan.Writes.Count == 0 && evaluated.Plan.Props.Count == 0 && loose.Count == 0)
             return OperationOutcome.Done(ShaperLocale.In(ctx.Language, "ops.clipboard.nothing_needed") + propNote);
 
         var (payment, costRefusal) = await MaterialCostGate.ChargeAsync(ctx, materialCounts, evaluated.Plan.Footprint);
@@ -253,6 +266,7 @@ internal static class SitePasteRunner
             throw;
         }
 
+        foreach (var placed in applied.Props) props.SitePlaced(placed);
         // Suppress random loot on any pasted world loot chests — including partially placed props on a failed apply!
         bool allowLoot = ctx.Services?.Settings.AllowPastedChestLoot == true;
         if (applied.Props.Count > 0 && !allowLoot)
@@ -295,11 +309,11 @@ internal static class SitePasteRunner
             }
         }
 
-        // copyDisplayedItems: the plan's objects are the clipboard's, in the same order.
-        var filling = new List<(EntityId, IReadOnlyList<ShownItem>)>();
+        // the plan's objects are the clipboard's, in the same order.
+        var filling = new List<(EntityId, IReadOnlyList<StoredItem>)>();
         for (int i = 0; i < applied.Props.Count && i < clipboard.Props.Length; i++)
-            if (clipboard.Props[i].Shown is { } shown) filling.Add((applied.Props[i], shown));
-        string displays = await Displays.FillAsync(ctx, props, filling, applied.JournalId);
+            if (clipboard.Props[i].Contents is { } shown) filling.Add((applied.Props[i], shown));
+        string displays = await ContainerItems.FillAsync(ctx, props, filling, applied.JournalId);
 
         if (!applied.Ok)
         {
@@ -322,6 +336,14 @@ internal static class SitePasteRunner
         if (applied.Applied.Count > 0)
             RecordKeptArea(ctx, evaluated.Plan);
 
+        var inverse = new List<PickupHistory.Change>();
+        foreach (var change in loose)
+        {
+            if (ctx.Cancel.IsCancellationRequested || MaterialCostGate.IsActive(ctx)) break;
+            if (await PickupHistory.Apply(props, change) is { } back) inverse.Add(back);
+        }
+        long journal = PickupHistory.Record(ctx, props, applied.JournalId, inverse);
+        propNote += ContainerItems.Missed(ctx.Language, loose.Count - inverse.Count);
         var resultData = new ShaperArgs()
             .Set(SiteArgs.ResultMode, 1)
             .Set(SiteArgs.ResultOk, 1)
@@ -332,8 +354,8 @@ internal static class SitePasteRunner
             .Set(SiteArgs.ResultProps, applied.Props.Count);
 
         string summary = ShaperLocale.In(ctx.Language, "site.ops.applied",
-            applied.Applied.Count, applied.Props.Count, evaluated.Plan.SupportWrites, evaluated.Plan.ClearanceWrites) + propNote + displays;
-        return OperationOutcome.Done(summary, applied.Applied.Count, applied.JournalId, resultData);
+            applied.Applied.Count, applied.Props.Count + inverse.Count, evaluated.Plan.SupportWrites, evaluated.Plan.ClearanceWrites) + propNote + displays;
+        return OperationOutcome.Done(summary, applied.Applied.Count, journal, resultData);
     }
 
     private static void RecordKeptArea(OperationContext ctx, SchematicSitePlan plan)
@@ -764,8 +786,7 @@ internal static class SitePasteRunner
             {
                 if (i % Core.LongWork.SlowCells == 0) Core.LongWork.Step(cancel);
                 var p = srcProps[i];
-                // Always uint.MaxValue so copied props never refund items on dismantle.
-                props[i] = new SchematicProp(p.Template, "", p.Position * (float)cellSize, ClipboardProps.Rotation(p), uint.MaxValue);
+                props[i] = new SchematicProp(p.Template, "", p.Position * (float)cellSize, ClipboardProps.Rotation(p), ContainerItems.OwnItem(p.ItemId));
             }
         }
         return new Schematic(bounds.SizeX, bounds.SizeY, bounds.SizeZ, voxels, props, anchor: new CellPos(0, 0, 0), cellSize: cellSize);

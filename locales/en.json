@@ -1954,9 +1954,9 @@
         "clearcube": "Clears the ground, blocks and objects inside the cube (props=no keeps the objects; chests with items stay unless you add confirm).",
         "excavate": "Clearing all (the default) also removes the objects in the area: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups. ground or blocks leave them, and so does props=no. A chest or station with items stays unless you add confirm: its items go with it, and undo brings the items back.",
         "cut": "Objects come along: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups, each at its own spot, turn and size. Add props=no to leave them. A chest or station with items stays unless you add confirm: it comes along empty, and undo brings its items back.",
-        "copy": "Objects come along: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups, each at its own spot, turn and size. Add props=no to leave them out. Chests are copied empty.",
+        "copy": "Objects come along: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups, each at its own spot, turn and size. Add props=no to leave them out. Containers keep their contents.",
         "prop_move": "Works on every object, not only the Props list: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups. Flame Altars and objects with special settings stay where they are. A chest or station with items stays unless you add confirm: its items go with it, and undo brings the items back.",
-        "prop_duplicate": "Works on every object, not only the Props list: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups, each at its own size. Chests are copied empty.",
+        "prop_duplicate": "Works on every object, not only the Props list: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups, each at its own size. Containers keep their contents.",
         "prop_place": "Or aim at an object with the Props tool out and press E (place more): its kind, size and turn go into the placement tool.",
         "hands": "Or by hand: in Shaper mode with the Props tool out, aim at an object and press F to pick it up or C to copy it, then put it down like a new prop (left click, then Enter); Esc puts it back."
       }
@@ -2895,15 +2895,14 @@
       "depth": "Depth",
       "cells": "Cells"
     },
-    "displays": {
-      "unread_one": "{0:N0} display couldn't be read: its copy stays empty.",
-      "unread_other": "{0:N0} displays couldn't be read: their copies stay empty.",
-      "missed_one": "{0:N0} item couldn't be put into a display.",
-      "missed_other": "{0:N0} items couldn't be put into displays.",
-      "gear": "Gear in displays keeps its level, rarity and upgrades; gems and dye are not copied.",
-      "gear_bare": "Gear in displays keeps its level and rarity; upgrades, gems and dye are not copied.",
-      "left_empty": "The new displays stay empty: this server doesn't copy their items now.",
-      "redone_empty": "Displays come back empty."
+    "contents": {
+      "unread_one": "{0:N0} container couldn't be read. Its copy is empty.",
+      "unread_other": "{0:N0} containers couldn't be read. Their copies are empty.",
+      "missed_one": "{0:N0} item couldn't be placed.",
+      "missed_other": "{0:N0} items couldn't be placed.",
+      "gear": "Gear keeps its level, rarity and upgrades. Gems, dye and wear aren't copied.",
+      "gear_bare": "Gear keeps its level and rarity. Upgrades, gems, dye and wear aren't copied.",
+      "redone_empty": "Containers come back empty."
     },
     "objects": {
       // notes that follow a reply; {0} how many objects
@@ -2943,8 +2942,6 @@
       "emptied_other": "Removing {0:N0} containers takes the items in them too; Undo brings the items back.",
       "emptied_no_undo_one": "Removing {0:N0} container takes the items in it too, and Undo is off here: they don't come back.",
       "emptied_no_undo_other": "Removing {0:N0} containers takes the items in them too, and Undo is off here: they don't come back.",
-      "copied_empty": "Containers and displays (coasters, plates) are copied empty; their items stay in the originals.",
-      "copied_empty_containers": "Containers are copied empty; their items stay in the originals.",
       "undo_unstretched_one": "{0:N0} object stretched unevenly comes back unstretched if you undo.",
       "undo_unstretched_other": "{0:N0} objects stretched unevenly come back unstretched if you undo.",
       "undo_normal_size_one": "{0:N0} resized object comes back at the normal size if you undo: this server can't place objects at a different size.",
@@ -3736,7 +3733,6 @@
         "unknown_place": "Shaper doesn't know this kind of object, so it can't be placed."
       },
       "copy_plain_chest": "The copy is a plain chest.",
-      "copy_empty": "The copy is empty; the items stay in the original.",
       "object_too_far": "That object is too far from you. Move closer first.",
       "spot_too_far": "That spot is too far from you. Move closer first.",
       "empty": "Nothing is in your hands.",

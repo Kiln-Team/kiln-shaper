@@ -351,13 +351,12 @@ internal sealed class SitePropsBackendFake : IPropWorld, ISitePropBoundsProvider
     public Dictionary<EntityId, PlacedProp> Live { get; } = [];
     public Dictionary<EntityId, WorldAabb> Colliders { get; } = [];
     public Dictionary<EntityId, int> ItemCounts { get; } = [];
-    /// <summary>copyDisplayedItems: the displays and what they hold.</summary>
+    /// <summary>the displays and what they hold.</summary>
     public readonly Tests.Fakes.FakeShelves Shelves = new();
-    public bool IsDisplay(EntityId entity) => Shelves.IsDisplay(entity);
-    public IReadOnlyList<Core.Clipboard.ShownItem>? Shown(EntityId entity) => Shelves.Shown(entity);
-    public IReadOnlyList<DisplaySlot>? Slots(EntityId entity) => Shelves.Slots(entity);
-    public Task<DisplaySlot?> Show(EntityId entity, Core.Clipboard.ShownItem item) => Shelves.Show(entity, item);
-    public Task<bool> TakeShown(EntityId entity, DisplaySlot expected, bool check) => Shelves.TakeShown(entity, expected, check);
+    public IReadOnlyList<Core.Clipboard.StoredItem>? Contents(EntityId entity) => Shelves.Contents(entity);
+    public IReadOnlyList<StoredSlot>? Slots(EntityId entity) => Shelves.Slots(entity);
+    public Task<StoredSlot?> PutItem(EntityId entity, Core.Clipboard.StoredItem item) => Shelves.PutItem(entity, item);
+    public Task<bool> TakeStored(EntityId entity, StoredSlot expected, bool check) => Shelves.TakeStored(entity, expected, check);
     public bool GearUpgradesAvailable => Shelves.Upgrades;
     public List<(PropTemplate Template, WorldPosition Position, Quaternion Rotation, uint Item, float? Scale)> Placements { get; } = [];
     public List<EntityId> SuppressedLoot { get; } = [];

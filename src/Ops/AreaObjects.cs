@@ -1,5 +1,6 @@
 using System.Globalization;
 using Kiln;
+using KilnShaper.Core.Clipboard;
 using KilnShaper.Operations;
 using KilnShaper.Props;
 using KilnShaper.Protocol;
@@ -30,6 +31,10 @@ public sealed record AreaObjectPick(PlacedProp[] Taken, string Note)
 
     /// <summary>How many stay only because they hold items, or can't be checked for items: <c>confirm</c> takes these too.</summary>
     public int KeptItems { get; init; }
+    /// <summary>Only these objects need a second read for their slots.</summary>
+    public IReadOnlyList<int> Filled { get; init; } = [];
+    public int Unread { get; init; }
+    public IReadOnlyDictionary<EntityId, LooseItem>? Pickups { get; init; }
 }
 
 /// <summary>The one object rule of every area edit: copy, cut, paste, repeat, move, Blueprint save and load,
@@ -43,8 +48,7 @@ public sealed record AreaObjectPick(PlacedProp[] Taken, string Note)
 /// can't give the game's own one its number back, and without it the beacon does nothing.</item>
 /// <item>Objects with special settings (a loot chest's settings, an altar class, a network hold): not moved or removed.</item>
 /// <item>A container with items: removing it takes the items too (Kiln 32.18's undo brings them back), so it is only
-/// removed (or cut, or moved) with <c>confirm</c>, until a lab shows the game doesn't also drop them (which would duplicate
-/// them on undo).</item>
+/// removed or cut with <c>confirm</c>. An area move transfers the items first.</item>
 /// <item>A size Shaper can't place again (an uneven stretch, or any other size on a game build without
 /// <c>build.prop_scale</c>): not copied, cut or moved; <c>//set air</c> still removes it.</item>
 /// </list></summary>
@@ -75,12 +79,12 @@ internal static class AreaObjects
     public static bool Confirmed(OperationContext ctx) => ctx.Args.GetBool("confirm") || ctx.Args.Items.Any(IsConfirmWord);
 
     /// <summary>The objects in the selection that the edit takes (an object belongs to the cell its position is in).
-    /// <paramref name="shown"/>: the copy brings what displays show (<see cref="Displays"/>).</summary>
-    public static AreaObjectPick Pick(OperationContext ctx, IPropWorld world, AreaObjectUse use, bool shown = false)
+    /// A move that transfers the stacks first can take filled containers too.</summary>
+    public static AreaObjectPick Pick(OperationContext ctx, IPropWorld world, AreaObjectUse use, bool carry = false)
     {
         if (!Wanted(ctx) || ctx.Selection is not { } selection) return AreaObjectPick.None;
         var found = Find(ctx, world, selection, use, out var left);
-        return WithLeft(ctx, Classify(ctx, world, use, found, world.IdentityState, world.ItemsInside, shown), left);
+        return WithLoose(ctx, world, use, WithLeft(ctx, Classify(ctx, world, use, found, world.IdentityState, world.ItemsInside, carry), left), selection);
     }
 
     /// <summary>An object's position decides whether it belongs in the selection. On copy, explain pieces
@@ -99,7 +103,7 @@ internal static class AreaObjects
                 selection.Contains(ctx.World.CellOf(p.Position)) || !Candidate(world, p) || world.Catalogue.IsReturnBeacon(p.Template)) continue;
             if (SelectionOverlap.ReachesInto(extent, selection, ctx.World)) left.Reaching++;
         }
-        left.Loose = world.LooseItems(bounds).Count(i => selection.Contains(ctx.World.CellOf(i.At)) && world.Catalogue.ResolveObject(i.Template) is null);
+
         return inside;
     }
 
@@ -116,7 +120,7 @@ internal static class AreaObjects
     /// <summary>perf-mod: <see cref="Pick"/>, with each object's settings and contents read over ticks (at most four times
     /// <see cref="ShaperServerSettings.EditObjectsPerTick"/> objects a tick, within the edit's time), so an area with
     /// thousands of objects never reads them all in one tick. Tick thread; the same pick.</summary>
-    public static async Task<AreaObjectPick> PickAsync(OperationContext ctx, IPropWorld world, AreaObjectUse use, bool shown = false)
+    public static async Task<AreaObjectPick> PickAsync(OperationContext ctx, IPropWorld world, AreaObjectUse use, bool carry = false)
     {
         if (!Wanted(ctx) || ctx.Selection is not { } selection) return AreaObjectPick.None;
         var found = Find(ctx, world, selection, use, out var left);
@@ -133,8 +137,30 @@ internal static class AreaObjects
                 items[p.Entity] = world.ItemsInside(p.Entity);
             }
         }
-        return WithLeft(ctx, Classify(ctx, world, use, found,
-            e => identity.TryGetValue(e, out var s) ? s : world.IdentityState(e), e => items.TryGetValue(e, out var n) ? n : world.ItemsInside(e), shown), left);
+        var pick = WithLeft(ctx, Classify(ctx, world, use, found,
+            e => identity.TryGetValue(e, out var s) ? s : world.IdentityState(e), e => items.TryGetValue(e, out var n) ? n : world.ItemsInside(e), carry), left);
+        return WithLoose(ctx, world, use, pick, selection);
+    }
+
+    private static AreaObjectPick WithLoose(OperationContext ctx, IPropWorld world, AreaObjectUse use, AreaObjectPick pick, ISelection selection)
+    {
+        if (use == AreaObjectUse.Remove || !ctx.Grant.Props || selection.Bounds.IsEmpty) return pick;
+        Dictionary<EntityId, LooseItem>? items = null;
+        List<PlacedProp>? extra = null;
+        int unread = 0;
+        foreach (var loose in world.LooseItems(selection.Bounds))
+        {
+            if (!selection.Contains(ctx.World.CellOf(loose.At)) || world.Catalogue.ResolveObject(loose.Template) is not null) continue;
+            if (loose.Template != LooseObjects.Template || world.Get(loose.Entity) is not { } prop ||
+                prop.Template != loose.Template || world.Pickup(loose.Entity) is not { } item)
+            {
+                if (use == AreaObjectUse.Copy) unread++;
+                continue;
+            }
+            if ((items ??= []).TryAdd(prop.Entity, item)) (extra ??= []).Add(prop);
+        }
+        if (extra is not null) pick = pick with { Taken = [.. pick.Taken, .. extra], Pickups = items };
+        return WithLeft(ctx, pick, (0, unread));
     }
 
     /// <summary>Whether the rule looks at an object at all: not an altar, not a living animal or NPC, and a template the
@@ -148,7 +174,7 @@ internal static class AreaObjects
         Classify(ctx, world, use, found, world.IdentityState, world.ItemsInside);
 
     private static AreaObjectPick Classify(OperationContext ctx, IPropWorld world, AreaObjectUse use, IReadOnlyList<PlacedProp> found,
-        Func<EntityId, PropIdentityState> identityOf, Func<EntityId, int?> itemsOf, bool shown = false)
+        Func<EntityId, PropIdentityState> identityOf, Func<EntityId, int?> itemsOf, bool carry = false)
     {
         if (found.Count == 0) return AreaObjectPick.None;
         int guarded = 0, beacons = 0;
@@ -185,7 +211,8 @@ internal static class AreaObjects
             return new([], note + " " + ShaperLocale.In(l, "ops.objects.temporary_keeps"));
 
         bool confirmed = Confirmed(ctx);
-        int special = 0, uneven = 0, sized = 0, full = 0, unknown = 0, emptied = 0, copiedFull = 0, lostStretch = 0, lostSize = 0;
+        int special = 0, uneven = 0, sized = 0, full = 0, unknown = 0, emptied = 0, unread = 0, lostStretch = 0, lostSize = 0;
+        List<int>? filled = null;
         var taken = new List<PlacedProp>(candidates.Count);
         foreach (var p in candidates)
         {
@@ -199,8 +226,8 @@ internal static class AreaObjects
             int? items = itemsOf(p.Entity);
             if (changes)
             {
-                if (items is null && !confirmed) { unknown++; continue; }
-                if (items > 0)
+                if (items is null && (!confirmed || carry)) { unknown++; continue; }
+                if (items > 0 && !carry)
                 {
                     if (!confirmed) { full++; continue; }
                     emptied++;
@@ -210,7 +237,8 @@ internal static class AreaObjects
                 if (size is null) lostStretch++;
                 else if (!PropScales.IsNormal(size.Value) && !world.ScaleAvailable) lostSize++;
             }
-            else if (items > 0 && !(shown && world.IsDisplay(p.Entity))) copiedFull++;
+            if (items > 0 && use != AreaObjectUse.Remove) (filled ??= []).Add(taken.Count);
+            if (items is null && !changes) unread++;
             taken.Add(p);
         }
 
@@ -230,14 +258,13 @@ internal static class AreaObjects
             note += undo
                 ? Sentence(emptied, ShaperLocale.In(l, "ops.objects.emptied_one", emptied), ShaperLocale.In(l, "ops.objects.emptied_other", emptied))
                 : Sentence(emptied, ShaperLocale.In(l, "ops.objects.emptied_no_undo_one", emptied), ShaperLocale.In(l, "ops.objects.emptied_no_undo_other", emptied));
-        if (copiedFull > 0) note += " " + (shown ? ShaperLocale.In(l, "ops.objects.copied_empty_containers") : ShaperLocale.In(l, "ops.objects.copied_empty"));
         if (undo && lostStretch > 0)
             note += Sentence(lostStretch, ShaperLocale.In(l, "ops.objects.undo_unstretched_one", lostStretch),
                 ShaperLocale.In(l, "ops.objects.undo_unstretched_other", lostStretch));
         if (undo && lostSize > 0)
             note += Sentence(lostSize, ShaperLocale.In(l, "ops.objects.undo_normal_size_one", lostSize),
                 ShaperLocale.In(l, "ops.objects.undo_normal_size_other", lostSize));
-        return new(taken.ToArray(), note) { KeptItems = full + unknown };
+        return new(taken.ToArray(), note) { KeptItems = full + unknown, Filled = filled ?? [], Unread = unread };
     }
 
     /// <summary>The words for Return Beacons a copy or a paste leaves out (empty for none).</summary>

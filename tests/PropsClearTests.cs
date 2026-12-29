@@ -721,6 +721,8 @@ public sealed class PropsClearTests
     {
         var (f, props) = await Area();
         props.ItemsIn[new(35)] = 1;
+        props.Shelves.Kinds.Add(props.Live[new(35)].Template);
+        props.Shelves.Add(new(35), new Core.Clipboard.StoredItem(0, 7, 1));
         var move = await f.Run("move", "confirm");
         Assert.True(move.Ok, move.Text);
         Assert.Contains(new EntityId(35), props.Removed);
@@ -772,13 +774,13 @@ public sealed class PropsClearTests
     }
 
     [Fact]
-    public async Task Copying_a_full_container_says_the_copy_is_empty()
+    public async Task A_full_container_that_cannot_be_read_is_named()
     {
         var (f, props) = await Area();
         props.ItemsIn[new(35)] = 4;
         var copy = await f.Run("copy");
         Assert.True(copy.Ok, copy.Text);
-        Assert.Contains("Containers and displays (coasters, plates) are copied empty", copy.Text);
+        Assert.Contains("1 container couldn't be read.", copy.Text);
         Assert.Contains("7 objects", copy.Text);
     }
 
@@ -1117,14 +1119,14 @@ public sealed class PropsClearTests
     }
 
     [Fact]
-    public async Task Copying_a_container_in_the_props_tab_copies_it_empty_and_says_so()
+    public async Task The_props_tab_also_names_an_unreadable_container()
     {
         var f = TabArea();
         f.Props.Live[new(35)] = Object(35, WorldChest, new(3, 2, 3));
         f.Props.ItemsIn[new(35)] = 4;
         var result = await RunTool(f, "prop-duplicate", new ShaperArgs().Set("entity", 35).Set("dx", 1));
         Assert.True(result.Ok, result.Text);
-        Assert.Contains("Containers and displays (coasters, plates) are copied empty; their items stay in the originals.", result.Text);
+        Assert.Contains("1 container couldn't be read.", result.Text);
         Assert.Equal(WorldChest.Id, Assert.Single(f.Props.PlacedTemplates));
         Assert.Equal(new EntityId(100), Assert.Single(f.Props.GuardedChests));
         Assert.Empty(f.Props.Removed);

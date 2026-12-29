@@ -34,13 +34,8 @@ public sealed class ShaperServerSettings
     public List<string> Groups { get; set; } = [];
 
     /// <summary>Allow the game to roll fresh loot when someone opens a pasted world loot chest.</summary>
-    [Comment("Let the game roll fresh loot on first opening pasted world loot chests. Off by default. This never copies items from the original.")]
+    [Comment("Let the game roll fresh loot on first opening pasted world loot chests. Off by default.")]
     public bool AllowPastedChestLoot { get; set; }
-
-    /// <summary>Copy, Cut and Repeat bring along what displays show (<see cref="Props.Displays"/>): paste and repeat put the
-    /// same items into the new ones.</summary>
-    [Comment("Copy, Cut and Repeat bring along the items that coasters, plates, weapon stands and other displays show, and paste puts them into the new displays. Off by default. This doubles items. Chests and other containers stay empty, and so do displays while requireMaterials is on.")]
-    public bool CopyDisplayedItems { get; set; }
 
     /// <summary>Survival mode: require and deduct terrain and building block items from the player's bag and base Magic
     /// chests when placing or repainting voxel cells. Clearing to air costs nothing (and does not refund mined materials).

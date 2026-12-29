@@ -188,14 +188,14 @@ public sealed class PropHandsTests
     }
 
     [Fact]
-    public async Task Containers_copy_empty_with_the_note()
+    public async Task An_unreadable_container_is_named()
     {
         var f = WithChair(out var chair);
         f.Props.ItemsIn[chair.Entity] = 4;
         f.Props.IdentityStates[chair.Entity] = (int)PropIdentityState.LootChest;
         var result = await Run(new DuplicatePropsOperation(f.Props), f.Context("prop-duplicate", Held(10, 6, 2, 3)));
         Assert.True(result.Ok, result.Text);
-        Assert.Contains("The copy is empty; the items stay in the original.", result.Text);
+        Assert.Contains("1 container couldn't be read.", result.Text);
         Assert.Contains("The copy is a plain chest.", result.Text);
     }
 

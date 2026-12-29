@@ -22,7 +22,7 @@ public sealed class ClipboardPropsTests
     }
 
     [Fact]
-    public async Task Cells_and_props_join_the_one_undo_entry_without_refunds()
+    public async Task Cells_and_props_join_the_one_undo_entry_with_the_original_item()
     {
         var props = new PropsBackendFake();
         var f = WithProps(props);
@@ -42,7 +42,7 @@ public sealed class ClipboardPropsTests
         Assert.Single(props.Placements);
         Assert.Same(f.World.Entries[^1].Options, props.LastOptions);
         Assert.Equal(ClipboardFixture.Player, props.LastOptions!.Actor);
-        Assert.Equal(uint.MaxValue, props.Placements[0].Item);
+        Assert.Equal(71u, props.Placements[0].Item);
         Assert.Equal(new WorldPosition(4.25, .25, .25), props.Placements[0].Position);
         Assert.True(Math.Abs(Quaternion.Dot(q, props.Placements[0].Rotation)) > .99999f);
     }

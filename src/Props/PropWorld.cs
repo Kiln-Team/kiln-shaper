@@ -1,5 +1,6 @@
 using System.Numerics;
 using Kiln;
+using KilnShaper.Core.Clipboard;
 
 namespace KilnShaper.Props;
 
@@ -36,7 +37,10 @@ public interface IPropWorld
     PropIdentityState IdentityState(EntityId entity);
     /// <summary>The kinds and places of the loose items in this box, those that <see cref="Query"/> never has among them: the potions and
     /// food the game lays out in its houses by chance, and what players dropped.</summary>
-    IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box) => [];
+    IReadOnlyList<LooseObject> LooseItems(CellBox box) => [];
+    LooseItem? Pickup(EntityId entity) => null;
+    Task<EntityId> PutPickup(LooseItem item, WorldPosition at, Quaternion turn) => Task.FromResult(EntityId.None);
+    bool TakePickup(EntityId entity) => false;
     /// <summary>The object is part of the game's world as it was made, by the number the game keeps for such a one. Nothing placed later
     /// has it, not even what an undo puts back.</summary>
     bool IsWorldsOwn(EntityId entity) => false;
@@ -58,24 +62,26 @@ public interface IPropWorld
     /// when that can't be read. Removing an object takes what is in it too; Kiln 32.18's undo brings the items back.</summary>
     int? ItemsInside(EntityId entity) => null;
 
-    /// <summary>Whether the object is a display (<see cref="Displays.Component"/>). Chests and other containers aren't.</summary>
-    bool IsDisplay(EntityId entity) => false;
+    /// <summary>What a container's slots show, as it can be put into another one; null when that can't be read.</summary>
+    IReadOnlyList<Core.Clipboard.StoredItem>? Contents(EntityId entity) => null;
 
-    /// <summary>What a display's slots show, as it can be put into another one; null when that can't be read.</summary>
-    IReadOnlyList<Core.Clipboard.ShownItem>? Shown(EntityId entity) => null;
+    /// <summary>A container's filled slots as they are now; null when that can't be read (not set up yet, or gone).</summary>
+    IReadOnlyList<StoredSlot>? Slots(EntityId entity) => null;
 
-    /// <summary>A display's filled slots as they are now; null when that can't be read (not set up yet, or gone).</summary>
-    IReadOnlyList<DisplaySlot>? Slots(EntityId entity) => null;
-
-    /// <summary>Puts <paramref name="item"/> into its slot of a display, which must be empty. What the slot then holds, or
+    /// <summary>Puts <paramref name="item"/> into its slot of a container, which must be empty. What the slot then holds, or
     /// null when it couldn't be put in.</summary>
-    Task<DisplaySlot?> Show(EntityId entity, Core.Clipboard.ShownItem item) => Task.FromResult<DisplaySlot?>(null);
+    Task<StoredSlot?> PutItem(EntityId entity, Core.Clipboard.StoredItem item) => Task.FromResult<StoredSlot?>(null);
 
-    /// <summary>Takes a display's slot out, only while it holds exactly <paramref name="expected"/> and no gem someone set
+    /// <summary>Takes a container's slot out, only while it holds exactly <paramref name="expected"/> and no gem someone set
     /// into it. With <paramref name="check"/> nothing is taken: the answer says whether it could be.</summary>
-    Task<bool> TakeShown(EntityId entity, DisplaySlot expected, bool check) => Task.FromResult(false);
+    Task<bool> TakeStored(EntityId entity, StoredSlot expected, bool check) => Task.FromResult(false);
 
-    /// <summary>Gear put into a display keeps its upgrades and gem slot (this build of the game can make it so).</summary>
+    /// <summary>Transfers an entire stack, checking both slots in the same inventory transaction.</summary>
+    Task<bool> Transfer(EntityId from, EntityId to, StoredSlot slot) => Task.FromResult(false);
+    /// <summary>Records a placement made by the site planner, outside Place.</summary>
+    void SitePlaced(EntityId entity) { }
+
+    /// <summary>Gear put into a container keeps its upgrades and gem slot (this build of the game can make it so).</summary>
     bool GearUpgradesAvailable => false;
 
     /// <summary>The object this one is attached to (a candle: its table), None when it stands on blocks or the ground, null
@@ -131,7 +137,6 @@ internal interface IPropKiln
     PropRemoveRefusal Remove(EntityId entity, BuildOptions options);
     bool ItemsAvailable { get; }
     InventoryContents? Contents(EntityId entity);
-    bool IsDisplay(EntityId entity) => false;
     /// <summary>One piece of gear's own values, or null when they can't be read.</summary>
     GearState? GearOf(InventorySlot slot) => null;
     bool GearOptionsAvailable => false;
@@ -145,7 +150,7 @@ internal interface IPropKiln
     bool HasLootPolicy(EntityId entity);
     bool HasAltarClass(EntityId entity);
     bool IsWorldsOwn(EntityId entity) => false;
-    IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box) => [];
+    IReadOnlyList<LooseObject> LooseItems(CellBox box) => [];
     bool HoldsAvailable { get; }
     bool IsHeld(EntityId entity);
     bool GameplayAvailable { get; }
@@ -197,7 +202,6 @@ internal sealed class PropKiln : IPropKiln
     public bool ItemsAvailable => Kiln.Items.Available;
     [RequiresCapability("kiln.items")]
     public InventoryContents? Contents(EntityId entity) => Kiln.Items.Read(entity);
-    public bool IsDisplay(EntityId entity) => World.Available && World.Has(entity, Displays.Component);
     public GearState? GearOf(InventorySlot slot) => Kiln.Items.GearReadAvailable && !slot.Ref.IsNone ? Kiln.Items.GearOf(slot.Ref) : null;
     public bool GearOptionsAvailable => Kiln.Items.GearOptionsAvailable;
     [RequiresCapability("kiln.items")]
@@ -224,12 +228,13 @@ internal sealed class PropKiln : IPropKiln
     }
     // The component of a loose item, by the name it has had since December 2026 and the one before.
     private static readonly string[] Loose = ["DynamicRuntimePickupItem", "PickupItem"];
-    public IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box)
+    public IReadOnlyList<LooseObject> LooseItems(CellBox box)
     {
         if (!World.Available || !Spawn.Available || !Build.Available) return [];
-        var found = new List<(Guid, WorldPosition)>();
+        var found = new List<LooseObject>();
         foreach (var e in Loose.SelectMany(World.Find).Distinct())
-            if (World.TryGetPosition(e, out var at) && box.Contains(Build.CellOf(at)) && Spawn.Inspect(e)?.Template is { } template) found.Add((template, at));
+            if (World.TryGetPosition(e, out var at) && box.Contains(Build.CellOf(at)) && Spawn.Inspect(e)?.Template is { } template)
+                found.Add(new(template, at, e));
         return found;
     }
     public bool HoldsAvailable => NetEntityHolds.Available;
@@ -415,7 +420,6 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
         }
         catch (KilnUnavailableException) { return null; }
     }
-    public bool IsDisplay(EntityId entity) => kiln.ItemsAvailable && kiln.IsDisplay(entity);
     public bool GearUpgradesAvailable => kiln.ItemsAvailable && kiln.GearOptionsAvailable;
     // Null until the game has set the inventory up. A slot's place is its place in this list, the same for every object of a kind.
     private InventoryContents? Inventory(EntityId entity)
@@ -424,11 +428,11 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
         try { return kiln.Contents(entity) is { Initialized: true } inside ? inside : null; }
         catch (KilnUnavailableException) { return null; }
     }
-    public IReadOnlyList<Core.Clipboard.ShownItem>? Shown(EntityId entity) => Inventory(entity) is not { } inside ? null :
+    public IReadOnlyList<Core.Clipboard.StoredItem>? Contents(EntityId entity) => Inventory(entity) is not { } inside ? null :
         [.. inside.Slots.Select((s, at) => (Slot: s, At: at)).Where(x => !x.Slot.IsEmpty)
-            .Select(x => new Core.Clipboard.ShownItem(x.At, x.Slot.Item.Value, x.Slot.Count, x.Slot.IsGear ? GearOf(x.Slot) : null))];
+            .Select(x => new Core.Clipboard.StoredItem(x.At, x.Slot.Item.Value, x.Slot.Count, x.Slot.IsGear ? GearOf(x.Slot) : null))];
     // The level it was made at and its upgrades apart, as Kiln makes an item: together they are the original's level.
-    private Core.Clipboard.ShownGear GearOf(InventorySlot slot)
+    private Core.Clipboard.StoredGear GearOf(InventorySlot slot)
     {
         GearState? gear = null;
         try { gear = kiln.GearOf(slot); }
@@ -436,17 +440,17 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
         return gear is { } g ? new(g.BaseLevel, (int)g.Rarity, g.Unlocked, g.HasSocket)
             : new(slot.Level, slot.Rarity is { } rarity ? (int)rarity : -1);
     }
-    private static DisplaySlot Slot(InventorySlot s, int at) => new(at, s.Item.Value, s.Count, s.ItemEntity.Value, s.Level, s.Rarity is { } rarity ? (int)rarity : -1);
-    public IReadOnlyList<DisplaySlot>? Slots(EntityId entity) => Inventory(entity) is not { } inside ? null :
+    private static StoredSlot Slot(InventorySlot s, int at) => new(at, s.Item.Value, s.Count, s.ItemEntity.Value, s.Level, s.Rarity is { } rarity ? (int)rarity : -1) { Instance = s.Ref };
+    public IReadOnlyList<StoredSlot>? Slots(EntityId entity) => Inventory(entity) is not { } inside ? null :
         [.. inside.Slots.Select((s, at) => (Slot: s, At: at)).Where(x => !x.Slot.IsEmpty).Select(x => Slot(x.Slot, x.At))];
-    public async Task<DisplaySlot?> Show(EntityId entity, Core.Clipboard.ShownItem item)
+    public async Task<StoredSlot?> PutItem(EntityId entity, Core.Clipboard.StoredItem item)
     {
-        if (Inventory(entity) is not { } inside || item.Slot >= inside.Slots.Count || !inside.Slots[item.Slot].IsEmpty) return null;
+        if (Inventory(entity) is not { } inside || (uint)item.Slot >= inside.Slots.Count || !inside.Slots[item.Slot].IsEmpty) return null;
         Gear? gear = null;
         if (item.Gear is { } own)
         {
             ItemRarity? rarity = own.Rarity < 0 ? null : (ItemRarity)own.Rarity;
-            gear = kiln.GearOptionsAvailable ? new Gear(own.Level, rarity) { Unlocked = own.Unlocked, GemSlot = own.GemSlot } : new Gear(own.Level, rarity);
+            gear = kiln.GearOptionsAvailable ? new Gear(own.Level, rarity) { Unlocked = own.Unlocked, GemSlot = own.GemSlot } : new Gear(own.Level + own.Unlocked, rarity);
         }
         try
         {
@@ -456,14 +460,25 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
         catch (Exception e) when (e is KilnUnavailableException or ArgumentException or InvalidOperationException) { return null; }
         return Slots(entity)?.FirstOrDefault(s => s.Slot == item.Slot && s.Item == item.Item && s.Count == item.Count);
     }
-    public async Task<bool> TakeShown(EntityId entity, DisplaySlot expected, bool check)
+    public async Task<bool> TakeStored(EntityId entity, StoredSlot expected, bool check)
     {
-        if (Inventory(entity) is not { } inside || expected.Slot >= inside.Slots.Count) return false;
+        if (Inventory(entity) is not { } inside || (uint)expected.Slot >= inside.Slots.Count) return false;
         var now = inside.Slots[expected.Slot];
         if (now.IsEmpty || Slot(now, expected.Slot) != expected) return false;
         try { return (await kiln.Take(entity, now, check)).Status == ItemsStatus.Done; }
         catch (Exception e) when (e is KilnUnavailableException or ArgumentException or InvalidOperationException) { return false; }
     }
+    public async Task<bool> Transfer(EntityId from, EntityId to, StoredSlot slot)
+    {
+        if (!Kiln.Items.CheckedMovesAvailable || Inventory(from) is not { } source || Inventory(to) is not { } target ||
+            (uint)slot.Slot >= source.Slots.Count || slot.Slot >= target.Slots.Count) return false;
+        var before = source.Slots[slot.Slot];
+        var after = target.Slots[slot.Slot];
+        if (!after.IsEmpty || Slot(before, slot.Slot) != slot) return false;
+        var moved = await Kiln.Items.MoveChecked(from, before, to, before.Count, after);
+        return moved.Status == ItemsStatus.Done;
+    }
+    public void SitePlaced(EntityId entity) => history.Placed(entity, Get(entity), new BuildOptions { Journal = true });
     public bool LootChestsAvailable => kiln.LootChestsAvailable;
     public bool NetworkHoldsAvailable => kiln.HoldsAvailable;
     // prop-hands: MoveInPlaceAvailable/MoveInPlace keep their "not yet" defaults. When a Kiln ships Build.SetPropTransform
@@ -497,12 +512,15 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
         return state;
     }
     public bool IsWorldsOwn(EntityId entity) => kiln.IsWorldsOwn(entity);
-    public IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box)
+    public IReadOnlyList<LooseObject> LooseItems(CellBox box)
     {
         try { return kiln.LooseItems(box); }
         // Only a sentence of the answer hangs on it: a game build Kiln can't search doesn't stop the copy.
         catch (Exception e) when (e is KilnUnavailableException or InvalidOperationException) { return []; }
     }
+    public LooseItem? Pickup(EntityId entity) => LooseObjects.Read(entity);
+    public Task<EntityId> PutPickup(LooseItem item, WorldPosition at, Quaternion turn) => LooseObjects.SpawnAt(item, at, turn);
+    public bool TakePickup(EntityId entity) => Spawn.Available && Capabilities.Is("spawn.destroy") && Spawn.Destroy(entity);
     public PropActionResult MayChange(EntityId player, WorldPosition position, bool removal)
     {
         if (!kiln.GameplayAvailable) return PropActionResult.Refused(Core.Texts.TextRef.Of("props.refusals.protection_unavailable"));
