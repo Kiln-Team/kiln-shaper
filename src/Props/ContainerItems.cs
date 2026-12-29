@@ -191,20 +191,38 @@ internal static class ContainerItems
                     entry.Containers[i] = entry.Containers[i] with { Prop = r.Now };
     }
 
-    // Let the ordinary guard see other full containers. TakeBackAsync checks our slots again just before each take.
-    public static Func<PlacedProp, bool>? ForUndo(OperationContext ctx, long journal)
+    /// <summary>The first of that paste's containers whose items an undo can't take back (somebody put others in, or a gem), and that
+    /// would lose its floor with the rest. Null: none, the undo may take the paste away.</summary>
+    /// <param name="blocks">The paste wrote blocks too.</param>
+    public static async Task<GuardedObject?> ChangedAsync(OperationContext ctx, long journal, bool blocks, CellIo.Pacer pace)
     {
-        if (!Pasted.TryGetValue(ctx.State, out var entries) ||
-            !entries.TryGetValue(journal, out var entry) || entry.Owner != ctx.State.HistoryOwner) return null;
-        var placed = entry.Containers.ToDictionary(c => c.Prop.Entity);
-        return p => placed.TryGetValue(p.Entity, out var container) && p == container.Prop &&
-            entry.World.Slots(p.Entity) is { } slots && slots.All(s => container.Put.Contains(Plain(s)));
+        if (Of(ctx, journal) is not { } entry) return null;
+        PlacedProp? changed = null;
+        List<(PlacedProp Prop, Task<bool> Can)> gear = [];
+        foreach (var filled in entry.Containers)
+        {
+            await pace.Step();
+            var (world, id) = (entry.World, filled.Prop.Entity);
+            if (world.Get(id) != filled.Prop || !blocks && world.AttachedTo(id) is { IsNone: true }) continue;
+            if (world.Slots(id) is not { } holds || holds.Any(s => !filled.Put.Contains(Plain(s)))) changed ??= filled.Prop;
+            else foreach (var slot in holds.Where(s => s.ItemEntity != 0)) gear.Add((filled.Prop, world.TakeStored(id, slot, check: true)));
+        }
+        foreach (var (prop, can) in gear)
+            if (!await can) changed ??= prop;
+        return changed is null ? null : new(changed.Entity, entry.World.NameOf(changed), changed.Position);
     }
+
+    /// <summary>For the guard, once <see cref="ChangedAsync"/> found nothing: that paste's own containers.</summary>
+    public static Func<PlacedProp, bool>? ForUndo(OperationContext ctx, long journal) =>
+        Of(ctx, journal) is { } entry ? entry.Containers.Select(c => c.Prop).ToHashSet().Contains : null;
+
+    private static Entry? Of(OperationContext ctx, long journal) =>
+        Pasted.TryGetValue(ctx.State, out var entries) && entries.TryGetValue(journal, out var entry) && entry.Owner == ctx.State.HistoryOwner ? entry : null;
 
     /// <summary>Only take back untouched stacks. Kiln leaves a changed container in place and says why.</summary>
     public static async Task TakeBackAsync(OperationContext ctx, long journal)
     {
-        if (!Pasted.TryGetValue(ctx.State, out var entries) || !entries.TryGetValue(journal, out var entry)) return;
+        if (Of(ctx, journal) is not { } entry) return;
         var world = entry.World;
         var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx), throwOnCancel: false);
         List<(PlacedProp Prop, StoredSlot Slot, Task<bool> Can)> checks = [];

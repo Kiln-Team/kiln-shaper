@@ -108,8 +108,14 @@ internal sealed class HistoryAreas
     /// player's name) is left to Kiln. A stroke of many dabs is asked about as a whole first, then half by half down to the
     /// dabs that are really in the way, so the usual one costs a single check. The zones are asked about each object at its own
     /// place, because Kiln's undo asks none of them. <paramref name="pacer"/> spreads a long search over ticks.</summary>
-    public async ValueTask<OperationOutcome?> Refusal(OperationContext ctx, long journalId, CellIo.Pacer pacer, bool redo)
+    public async ValueTask<OperationOutcome?> Refusal(OperationContext ctx, HistoryEntry entry, CellIo.Pacer pacer, bool redo)
     {
+        long journalId = entry.JournalId;
+        // Kiln leaves such a container, but not the floor under it.
+        if (!redo && (ctx.Request.Flags & RequestFlags.IncludeProtected) == 0 && ctx.Services is { } services &&
+            await Props.ContainerItems.ChangedAsync(ctx, journalId, entry.Cells > 0, pacer) is { } changed)
+            return OperationOutcome.Refused(RefusalCode.WorldRefused, ShaperLocale.In(ctx.Language, "ops.history_step.container_changed",
+                RequestPipeline.Located(services, changed, ctx.Caller.Player, ctx.Language)));
         if (!byEntry.TryGetValue(journalId, out var parts) || parts.Length == 0) return null;
         if (!ctx.Grant.Props && parts.Any(p => (p.Traits & OperationTraits.Props) != 0))
             return OperationOutcome.Refused(RefusalCode.NoProps, ShaperLocale.In(ctx.Language, "errors.no_props"));

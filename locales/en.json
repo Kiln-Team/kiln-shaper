@@ -3252,6 +3252,8 @@
     // undo and redo
     "history_step": {
       "pick": "Pick a change from your history.",
+      // {0} a container of the change that is undone, and where it is: "Chest (about 12 m north-east)"
+      "container_changed": "The items in {0} were changed since. Empty it, then undo again.",
       // a move of containers with items in them; nothing of it was undone or redone
       "move_undo_no_room": "This move can't be undone: a container's items can't go back to its old place. Empty the container, then undo again.",
       "move_redo_no_room": "This move can't be redone: a container's items can't go to its new place. Empty the container, then redo again.",

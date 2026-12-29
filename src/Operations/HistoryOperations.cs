@@ -187,7 +187,7 @@ public abstract class HistoryStepOperation : ShaperOperation
         // A paste or cut can hold objects too; the object tools' own steps are checked with their traits.
         if (entry.Objects > 0 && !ctx.Grant.Props)
             return Stays(ctx, OperationOutcome.Refused(RefusalCode.NoProps, ShaperLocale.In(ctx.Language, "errors.no_props")));
-        return await areas.Refusal(ctx, entry.JournalId, pacer, Forward) is { } no ? Stays(ctx, no, entry.JournalId) : null;
+        return await areas.Refusal(ctx, entry, pacer, Forward) is { } no ? Stays(ctx, no, entry.JournalId) : null;
     }
 
     // A step the checks refused, in their words. They tell an admin about the switch on a tool's card, which an undo has not: the

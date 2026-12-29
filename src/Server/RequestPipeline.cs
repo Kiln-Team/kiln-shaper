@@ -775,7 +775,7 @@ public sealed class RequestPipeline
     /// <paramref name="language"/>. Just its name when the player can't be found or the object can't be placed.
     /// protect-review: the distance is the real one (an altar 30 m under the player is not "right next to you"), and an
     /// object more below or above than to one side says so instead of a compass word.</summary>
-    private static string Located(ShaperServices services, GuardedObject o, EntityId player, string? language)
+    internal static string Located(ShaperServices services, GuardedObject o, EntityId player, string? language)
     {
         if (o.Entity.IsNone || !services.Players.TryGetPosition(player, out var at)) return o.Name;
         double metres = Distance(o.Position, at);

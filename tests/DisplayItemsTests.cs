@@ -275,9 +275,12 @@ public sealed class DisplayItemsTests
     [InlineData("added")]
     [InlineData("more of one")]
     [InlineData("gem")]
-    public async Task Undo_leaves_a_display_that_holds_something_else(string change)
+    public async Task Undo_of_furniture_alone_leaves_a_display_that_holds_something_else(string change)
     {
         var (f, props) = Setup();
+        f.World.Cells.Clear();
+        f.World.CellHistory!.Props = props;
+        props.Journal = f.World.CellHistory;
         await Copy(f);
         Assert.True((await f.Run("paste", "at=8,0,0")).Ok);
         var made = Assert.Single(Placed(props));
@@ -289,14 +292,18 @@ public sealed class DisplayItemsTests
             default: props.Shelves.Gemmed.Add((made, Sword.Slot)); break;
         }
         var before = props.Shelves.Holds(made);
-        Assert.True((await f.Run("undo")).Ok);
+        var undo = await f.Run("undo");
+        Assert.True(undo.Ok, undo.Text);
+        Assert.Contains("Containers with items in them, or whose items changed since, were left in place.", undo.Text);
+        Assert.Contains(made, props.Live.Keys);
         Assert.Equal(before, props.Shelves.Holds(made)); // nothing of it goes: not the player's item, and not the others
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task The_world_guard_recognizes_only_the_unchanged_contents_of_the_paste(bool swap)
+    [InlineData("nothing")]
+    [InlineData("an item")]
+    [InlineData("a gem")]
+    public async Task Undo_of_blocks_and_a_changed_chest_changes_nothing_and_says_which_chest(string changed)
     {
         var (f, props) = Setup();
         await Copy(f);
@@ -304,10 +311,15 @@ public sealed class DisplayItemsTests
         var id = Assert.Single(Placed(props));
         var made = props.Live[id];
         f.Guard.Protected.Add((new(8, 0, 0, 2, 2, 2), new(id, "Coaster", made.Position) { Prop = made, HoldsItems = true }));
-        if (swap) props.Shelves.Swap(id, 0, new(0, 777, 1));
+        if (changed == "an item") props.Shelves.Swap(id, 0, new(0, 777, 1));
+        else if (changed == "a gem") props.Shelves.Gemmed.Add((id, Sword.Slot));
+        var preview = await f.RunFlags("undo", RequestFlags.Preview);
         var undo = await f.Run("undo");
-        Assert.Equal(!swap, undo.Ok);
-        Assert.Equal(swap, props.Shelves.Holds(id).Any());
+        Assert.Equal(changed == "nothing", undo.Ok);
+        Assert.Equal(changed == "nothing", preview.Ok);
+        Assert.Equal(changed == "nothing" ? 0 : 3, props.Shelves.Holds(id).Length);
+        Assert.Equal(changed != "nothing", f.World.Cells.GetValueOrDefault(new(8, 0, 0)) == Voxel.Of(5));
+        if (!undo.Ok) Assert.StartsWith($"The items in {props.NameOf(made)} (about 4 m east) were changed since. Empty it, then undo again.", undo.Text);
     }
 
     [Fact]
