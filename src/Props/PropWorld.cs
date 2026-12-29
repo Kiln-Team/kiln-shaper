@@ -34,6 +34,9 @@ public interface IPropWorld
     /// <summary>The game build can place a prop at a size (Kiln's <c>build.prop_scale</c>, Kiln 32.17).</summary>
     bool ScaleAvailable => false;
     PropIdentityState IdentityState(EntityId entity);
+    /// <summary>The kinds and places of the loose items in this box, those that <see cref="Query"/> never has among them: the potions and
+    /// food the game lays out in its houses by chance, and what players dropped.</summary>
+    IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box) => [];
     /// <summary>The object is part of the game's world as it was made, by the number the game keeps for such a one. Nothing placed later
     /// has it, not even what an undo puts back.</summary>
     bool IsWorldsOwn(EntityId entity) => false;
@@ -116,6 +119,7 @@ internal interface IPropKiln
     bool HasLootPolicy(EntityId entity);
     bool HasAltarClass(EntityId entity);
     bool IsWorldsOwn(EntityId entity) => false;
+    IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box) => [];
     bool HoldsAvailable { get; }
     bool IsHeld(EntityId entity);
     bool GameplayAvailable { get; }
@@ -179,6 +183,16 @@ internal sealed class PropKiln : IPropKiln
     public bool HasLootPolicy(EntityId entity) => LootChests.Get(entity) is not null;
     public bool HasAltarClass(EntityId entity) => AltarClasses.Available && AltarClasses.Get(entity) is not null;
     public bool IsWorldsOwn(EntityId entity) => World.Available && World.TryRead<uint>(entity, "StoredSceneId", out var scene) && scene != 0;
+    // The component of a loose item, by the name it has had since December 2026 and the one before.
+    private static readonly string[] Loose = ["DynamicRuntimePickupItem", "PickupItem"];
+    public IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box)
+    {
+        if (!World.Available || !Spawn.Available || !Build.Available) return [];
+        var found = new List<(Guid, WorldPosition)>();
+        foreach (var e in Loose.SelectMany(World.Find).Distinct())
+            if (World.TryGetPosition(e, out var at) && box.Contains(Build.CellOf(at)) && Spawn.Inspect(e)?.Template is { } template) found.Add((template, at));
+        return found;
+    }
     public bool HoldsAvailable => NetEntityHolds.Available;
     [RequiresCapability("net.entity_hold")]
     public bool IsHeld(EntityId entity) => NetEntityHolds.IsHeld(entity);
@@ -395,6 +409,7 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
         return state;
     }
     public bool IsWorldsOwn(EntityId entity) => kiln.IsWorldsOwn(entity);
+    public IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box) => kiln.LooseItems(box);
     public PropActionResult MayChange(EntityId player, WorldPosition position, bool removal)
     {
         if (!kiln.GameplayAvailable) return PropActionResult.Refused(Core.Texts.TextRef.Of("props.refusals.protection_unavailable"));

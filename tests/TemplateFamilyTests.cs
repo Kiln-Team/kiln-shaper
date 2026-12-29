@@ -36,7 +36,12 @@ public sealed class TemplateFamilyTests
         { "Props_Altar_Flame_Small", "Altar", TemplateKind.Other, false },
         { "Buildings_Teleporter_Tower", "Teleporter", TemplateKind.Other, false },
         { "Props_Tombstone_Player", "Tombstone", TemplateKind.Other, false },
-        // Family never adds
+        // loose pickups by their family: the world's books, a glowing mushroom; not what the game fills in itself
+        { "Prop_Deco_Villageprops_Book_05_Lootpickup", "LootPickup", TemplateKind.Pickup, true },
+        { "AzureRussula_GlowShroom_01_c", "LootPickup", TemplateKind.Other, true },
+        { "Base_LootPickup_RandomLoot_Generic", "LootPickup", TemplateKind.Pickup, false },
+        { "Base_LootPickup_RandomLoot_Spawner", "Prop", TemplateKind.Pickup, false },
+        // no other family adds
         { "Base_Sign_Writable_Wall", "Sign", TemplateKind.Other, false },
         { "LoreText_coldHeights_Ministory_22", "Prop", TemplateKind.Other, false },
         { "Water_Source_Lake_01", "Water", TemplateKind.Other, false },

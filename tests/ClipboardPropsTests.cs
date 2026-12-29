@@ -113,6 +113,23 @@ public sealed class ClipboardPropsTests
     }
 
     [Fact]
+    public async Task A_copy_says_how_many_loose_items_it_leaves_out()
+    {
+        var props = new PropsBackendFake();
+        var f = WithProps(props);
+        await f.Select(0, 0, 0, 1, 1, 1);
+        props.Live[new(31)] = PropsFixture.Chair(new(31), new(.25, .25, .25));
+        var laidOut = Guid.NewGuid();
+        props.Loose.AddRange([(laidOut, new(.75, .25, .25)), (laidOut, new(5, .25, .25)), (PropsCatalogueTests.Chair.Id, new(.25, .75, .25))]);
+        const string one = "1 loose item (a potion, food or the like) was left out: Shaper can't copy it.";
+        Assert.EndsWith("1 objects. " + one, (await f.Run("copy")).Text); // not the one outside, nor a kind that is copied
+        props.Loose.Add((laidOut, new(.75, .75, .25)));
+        Assert.Contains("2 loose items (potions, food and the like) were left out", (await f.Run("stack", "1", "up")).Text);
+        Assert.DoesNotContain("loose", (await f.Run("copy", "props=no")).Text);
+        Assert.DoesNotContain("loose", (await f.Run("move", "2", "east")).Text);
+    }
+
+    [Fact]
     public async Task Cut_and_move_leave_identity_bound_objects_in_place_and_refuse_temporary_props()
     {
         var props = new PropsBackendFake();

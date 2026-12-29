@@ -39,7 +39,7 @@ public sealed class PropsCatalogueTests
         var wheel = T("Animated_Watermill_03_absolutely_huge", "Animated Watermill 03 Absolutely Huge");
         var tree = T("Scatter_Loot_Grassland_Above_Tree_02_a", "Tree 02 a");
         PropTemplate[] hidden = [T("LootPickup_Material_Wood"), T("LootChest_Random_Wood_T1"), T("T1_Forge_DEPRECATED"),
-            T("Base_LootPickup_RandomLoot_Generic"), T("DLCDelivery_Container_Reward"),
+            T("Base_LootPickup_RandomLoot_Generic"), T("Prop_Deco_Villageprops_Book_05_Lootpickup"), T("DLCDelivery_Container_Reward"),
             T("Props_Wall_DoNotPlace"), T("test_box"), T("Buildings_Roof_unused_02"),
             T("Loot_Node_Well_Core_Object_SkillPointPlant_01_grassland"), T("Prop_Door_Huge_HASBUGS"), new(Guid.Empty, "Props_Nameless", "Nameless", "Other")];
         List<string> blocked = [];

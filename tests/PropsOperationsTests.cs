@@ -405,6 +405,8 @@ internal sealed class PropsBackendFake : IPropWorld
     public PropCatalogue Catalogue { get; set; } = new([PropsCatalogueTests.Chair], () => []);
     /// <summary>Filled item slots per object (missing: 0; null: can't be read).</summary>
     public readonly Dictionary<EntityId, int?> ItemsIn = [];
+    public readonly List<(Guid Template, WorldPosition At)> Loose = [];
+    public IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box) => Loose;
     public readonly HashSet<EntityId> WorldsOwn = [];
     public bool IsWorldsOwn(EntityId entity) => WorldsOwn.Contains(entity);
     public int? ItemsInside(EntityId entity) => ItemsIn.TryGetValue(entity, out var n) ? n : 0;

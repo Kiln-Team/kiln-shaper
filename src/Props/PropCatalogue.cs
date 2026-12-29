@@ -109,7 +109,7 @@ public sealed class PropCatalogue(IEnumerable<PropTemplate> templates, Func<IRea
     /// is taken, a loot chest is put down empty unless the server says otherwise (<see cref="PastedChestLoot"/>), a Shroud Root gives
     /// skill points, and a delivery box holds bought extras. Nor what the game's makers left behind.</summary>
     internal static bool IsListed(string name) =>
-        !string.IsNullOrWhiteSpace(name) && !name.Contains("LootPickup_", StringComparison.OrdinalIgnoreCase) &&
+        !string.IsNullOrWhiteSpace(name) && !name.Contains("LootPickup", StringComparison.OrdinalIgnoreCase) &&
         !Unlisted.Any(start => name.StartsWith(start, StringComparison.OrdinalIgnoreCase)) &&
         !Leftovers.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase));
 
@@ -250,9 +250,12 @@ public sealed class PropCatalogue(IEnumerable<PropTemplate> templates, Func<IRea
     };
 
     /// <summary>s8-1218: <see cref="IsWorldObject(string)"/>, less a template whose <paramref name="family"/> is in
-    /// <see cref="NotWorldObjectFamilies"/>. A family never adds a template; "" (unknown) takes nothing out.</summary>
+    /// <see cref="NotWorldObjectFamilies"/>. "" (unknown) takes nothing out, and the only family that adds one is that of the loose
+    /// pickups: the books on the world's shelves (Prop_Deco_Villageprops_Book_01_Lootpickup) are in no name family, so a copy skipped them
+    /// without a word (player report 12-28). Not the Base_ ones: what they are, the game puts in when it lays them out.</summary>
     public static bool IsWorldObject(string name, string family) =>
-        IsWorldObject(name) && (string.IsNullOrEmpty(family) || !NotWorldObjectFamilies.Contains(family));
+        IsWorldObject(name) && (string.IsNullOrEmpty(family) || !NotWorldObjectFamilies.Contains(family)) ||
+        string.Equals(family, "LootPickup", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("Base_", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether a template name belongs to one of the world's object families (see <see cref="AreaTemplates"/>).</summary>
     public static bool IsWorldObject(string name) =>

@@ -2919,6 +2919,9 @@
       "resized_kept_other": "{0:N0} resized objects stayed where they are: this server can't place objects at a different size.",
       "resized_left_out_one": "{0:N0} resized object was left out: this server can't place objects at a different size.",
       "resized_left_out_other": "{0:N0} resized objects were left out: this server can't place objects at a different size.",
+      // a copy: what the game laid out by chance (potions, food) or a player dropped
+      "loose_left_out_one": "{0:N0} loose item (a potion, food or the like) was left out: Shaper can't copy it.",
+      "loose_left_out_other": "{0:N0} loose items (potions, food and the like) were left out: Shaper can't copy them.",
       // a copy: a large game piece (an Elixir Well tower's crown, a tall statue) whose model reaches into the area from the
       // point it stands on outside it; Shaper takes an object by that point
       "reach_left_out_one": "{0:N0} large game piece was left out: it reaches into the area, but the point it stands on is outside it (often far below). Make the area reach down to that point to copy it.",

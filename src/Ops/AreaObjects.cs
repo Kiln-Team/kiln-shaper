@@ -78,15 +78,15 @@ internal static class AreaObjects
     public static AreaObjectPick Pick(OperationContext ctx, IPropWorld world, AreaObjectUse use)
     {
         if (!Wanted(ctx) || ctx.Selection is not { } selection) return AreaObjectPick.None;
-        var found = Find(ctx, world, selection, use, out int reaching);
-        return WithReach(ctx, Classify(ctx, world, use, found), reaching);
+        var found = Find(ctx, world, selection, use, out var left);
+        return WithLeft(ctx, Classify(ctx, world, use, found), left);
     }
 
     /// <summary>An object's position decides whether it belongs in the selection. On copy, explain pieces
-    /// reaching in from outside. The additional bounds query never adds an object to an edit.</summary>
-    private static PlacedProp[] Find(OperationContext ctx, IPropWorld world, ISelection selection, AreaObjectUse use, out int reaching)
+    /// reaching in from outside, and loose items Shaper can't copy. The additional queries never add an object to an edit.</summary>
+    private static PlacedProp[] Find(OperationContext ctx, IPropWorld world, ISelection selection, AreaObjectUse use, out (int Reaching, int Loose) left)
     {
-        reaching = 0;
+        left = default;
         var bounds = selection.Bounds;
         var inside = world.Query(bounds).Where(p => selection.Contains(ctx.World.CellOf(p.Position))).ToArray();
         if (use != AreaObjectUse.Copy || !ctx.Grant.Props || bounds.IsEmpty) return inside;
@@ -96,16 +96,21 @@ internal static class AreaObjects
             var p = geometry.Prop;
             if ((geometry.Model ?? geometry.Collider) is not { } extent || geometry.HasVisibleModel == false ||
                 selection.Contains(ctx.World.CellOf(p.Position)) || !Candidate(world, p) || world.Catalogue.IsReturnBeacon(p.Template)) continue;
-            if (SelectionOverlap.ReachesInto(extent, selection, ctx.World)) reaching++;
+            if (SelectionOverlap.ReachesInto(extent, selection, ctx.World)) left.Reaching++;
         }
+        left.Loose = world.LooseItems(bounds).Count(i => selection.Contains(ctx.World.CellOf(i.At)) && world.Catalogue.ResolveObject(i.Template) is null);
         return inside;
     }
 
-    private static AreaObjectPick WithReach(OperationContext ctx, AreaObjectPick pick, int reaching) => reaching == 0 ? pick : pick with
+    private static AreaObjectPick WithLeft(OperationContext ctx, AreaObjectPick pick, (int Reaching, int Loose) left)
     {
-        Note = pick.Note + Sentence(reaching, ShaperLocale.In(ctx.Language, "ops.objects.reach_left_out_one", reaching),
-            ShaperLocale.In(ctx.Language, "ops.objects.reach_left_out_other", reaching)),
-    };
+        string l = ctx.Language, note = pick.Note;
+        if (left.Loose > 0)
+            note += Sentence(left.Loose, ShaperLocale.In(l, "ops.objects.loose_left_out_one", left.Loose), ShaperLocale.In(l, "ops.objects.loose_left_out_other", left.Loose));
+        if (left.Reaching > 0)
+            note += Sentence(left.Reaching, ShaperLocale.In(l, "ops.objects.reach_left_out_one", left.Reaching), ShaperLocale.In(l, "ops.objects.reach_left_out_other", left.Reaching));
+        return pick with { Note = note };
+    }
 
     /// <summary>perf-mod: <see cref="Pick"/>, with each object's settings and contents read over ticks (at most four times
     /// <see cref="ShaperServerSettings.EditObjectsPerTick"/> objects a tick, within the edit's time), so an area with
@@ -113,7 +118,7 @@ internal static class AreaObjects
     public static async Task<AreaObjectPick> PickAsync(OperationContext ctx, IPropWorld world, AreaObjectUse use)
     {
         if (!Wanted(ctx) || ctx.Selection is not { } selection) return AreaObjectPick.None;
-        var found = Find(ctx, world, selection, use, out int reaching);
+        var found = Find(ctx, world, selection, use, out var left);
         var identity = new Dictionary<EntityId, PropIdentityState>();
         var items = new Dictionary<EntityId, int?>();
         if (ctx.Grant.Props && !(use == AreaObjectUse.Remove && (ctx.Request.Flags & RequestFlags.Temporary) != 0))
@@ -127,8 +132,8 @@ internal static class AreaObjects
                 items[p.Entity] = world.ItemsInside(p.Entity);
             }
         }
-        return WithReach(ctx, Classify(ctx, world, use, found,
-            e => identity.TryGetValue(e, out var s) ? s : world.IdentityState(e), e => items.TryGetValue(e, out var n) ? n : world.ItemsInside(e)), reaching);
+        return WithLeft(ctx, Classify(ctx, world, use, found,
+            e => identity.TryGetValue(e, out var s) ? s : world.IdentityState(e), e => items.TryGetValue(e, out var n) ? n : world.ItemsInside(e)), left);
     }
 
     /// <summary>Whether the rule looks at an object at all: not an altar, not a living animal or NPC, and a template the
