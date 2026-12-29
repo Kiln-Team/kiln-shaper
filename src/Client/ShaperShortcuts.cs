@@ -149,6 +149,9 @@ internal sealed class ShortcutMap
             (ShaperHintInput.Wheel, "") => Turned("up", "down"),
             (ShaperHintInput.Wheel, "Shift") => Turned("grow", "shrink"),
             (ShaperHintInput.Wheel, "Alt") => Turned("stronger", "weaker"),
+            // Goes with the one above while that is still on Alt + wheel; an action the player put on it comes first.
+            (ShaperHintInput.Wheel, "Shift + Alt") => Changed("stronger") || Changed("weaker") || Binds(new(0x100, KeyMods.Shift | KeyMods.Alt)) ||
+                Binds(new(0x101, KeyMods.Shift | KeyMods.Alt)) ? null : hint,
             _ => hint,
         };
     }

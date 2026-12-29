@@ -335,7 +335,7 @@ public static class ShaperHud
     {
         if (!hand.Can(HandKeys.Nudge) || hand.Shortcuts.Hint(ShaperHint.Wheel(ShaperLocale.Get("hints.nudge"), "Alt")) is not { } on) return;
         row.Add(on with { Spare = SpareStrength });
-        if (on.Input == ShaperHintInput.Wheel) row.Add(ShaperHint.Wheel(ShaperLocale.Get("hints.nudge_side"), "Shift + Alt") with { Spare = SpareCorners });
+        if (hand.Shortcuts.Hint(ShaperHint.Wheel(ShaperLocale.Get("hints.nudge_side"), "Shift + Alt")) is { } side) row.Add(side with { Spare = SpareCorners });
     }
 
     private static void Distance(List<ShaperHint> row, HandState hand)

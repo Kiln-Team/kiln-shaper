@@ -805,6 +805,59 @@ public sealed class BlueprintAlignTests
     }
 
     [Fact]
+    public void A_moved_copy_stands_free_through_an_undo_a_turn_and_a_change_and_is_made_where_it_stands()
+    {
+        using var rig = new Rig(new(0, 0, 0, 6, 4, 6));
+        rig.Place(new(2, 10, 0), 1);
+        rig.SetDown(new(9, 10, 1)); // east of the first
+        Assert.True(rig.Tool.TryWheel(3, KeyMods.Alt | KeyMods.Shift, vertical: false));
+        rig.Answer();
+        var stands = rig.Standing!.Value;
+        // The piece it had lined up with is undone, and the switch turned: neither moves it, nor asks for anything.
+        int asked = rig.Session.Sent.Count;
+        rig.Step("undo", 1);
+        rig.Panel.SetLineUpPieces(false);
+        rig.Panel.SetLineUpPieces(true);
+        rig.Now += 1_000;
+        rig.Panel.Tick();
+        Assert.Equal((stands, asked), (rig.Standing!.Value, rig.Session.Sent.Count));
+        // Turned with R it turns round the point it is held by, the middle of its south side, and the next notch goes on from there.
+        rig.Session.Copy = new(0, 0, 0, 6, 4, 9);
+        Assert.True(rig.Panel.ClipboardTurned());
+        Assert.Equal(stands.Min, rig.SentAt);
+        rig.Answer();
+        rig.Now += 1_000;
+        Assert.True(rig.Tool.TryWheel(1, KeyMods.Alt, vertical: false));
+        stands = stands with { Z = stands.Z + 1, SizeZ = 9 };
+        Assert.Equal((stands, stands.Min), (rig.Standing!.Value, rig.SentAt));
+        // Before its preview is there nothing can be made; then it is made right there.
+        Assert.False(rig.Panel.Apply());
+        rig.Answer();
+        asked = rig.Session.Sent.Count;
+        Assert.True(rig.Panel.Apply());
+        Assert.False(rig.Asked);
+        Assert.Equal(stands.Min, rig.SentAt);
+        // While it is being made the wheel moves nothing, nor once it is done.
+        Assert.False(rig.Tool.TryWheel(1, KeyMods.Alt, vertical: false));
+        rig.Done("paste", 2);
+        Assert.False(rig.Tool.TryWheel(1, KeyMods.Alt, vertical: false));
+        Assert.Equal(asked + 1, rig.Session.Sent.Count);
+    }
+
+    [Theory]
+    [InlineData("up", "F7", new[] { "Alt: 1 cell nearer / farther", "Shift + Alt: 1 cell left / right" })]
+    [InlineData("stronger", "K", new[] { "K / Alt+WheelDown: 1 cell nearer / farther" })]
+    [InlineData("grow", "Shift+Alt+WheelUp", new[] { "Alt: 1 cell nearer / farther" })] // that key is taken
+    public void The_one_cell_hints_go_by_the_players_own_keys(string action, string chord, string[] says)
+    {
+        using var rig = new Rig(new(0, 0, 0, 5, 4, 3));
+        rig.SetDown(new(40, 10, 40));
+        var keys = new ShortcutMap([.. ShaperShortcuts.Definitions.Select(d => d.Id == action ? KeyChord.Parse(chord) : d.Original)]);
+        var row = Hands.Row(NoSelection, true, null, rig.Tool, EscapeStep.DropPreview, keys: keys, preview: rig.Panel.PreviewInHand);
+        Assert.Equal(says, row.Hints.Where(h => h.Label.StartsWith("1 cell", StringComparison.Ordinal)).Select(h => h.Key + ": " + h.Label));
+    }
+
+    [Fact]
     public void The_hints_name_the_one_cell_keys_once_a_copy_is_set_down() => ModeToolPickingTests.Run(r =>
     {
         string[] Says() { r.Tick(); return [.. ShaperHud.ModeRow(r.Client.Hand!, NoSelection, true, EscapeStep.DropPreview).Hints.Where(h => h.Key.Contains("Alt")).Select(h => h.Key + ": " + h.Label)]; }

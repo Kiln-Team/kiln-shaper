@@ -128,6 +128,24 @@ public sealed class MarkedCornerTests : IDisposable
     }
 
     [Fact]
+    public void Alt_and_the_wheel_take_it_off_the_mark_one_cell_at_a_time()
+    {
+        using var rig = new Rig(new(0, 0, 0, 10, 8, 6), Area(new(30, 4, 50), new(20, 9, 70)));
+        rig.OpenPaste();
+        Assert.True(rig.Panel.PasteOnMark());
+        rig.Answer();
+        var was = rig.Standing!.Value;
+        rig.Now += 1_000;
+        Assert.True(rig.Tool.TryWheel(2, KeyMods.Alt | KeyMods.Shift, vertical: false));
+        var stands = rig.Standing!.Value;
+        Assert.Equal((2, was.Y), (Math.Abs(stands.X - was.X) + Math.Abs(stands.Z - was.Z), stands.Y));
+        Assert.Equal(stands.Min, rig.SentAt);
+        rig.Answer();
+        rig.Lift(1); // it doesn't go back to the mark
+        Assert.Equal(stands with { Y = was.Y + 1 }, rig.Standing);
+    }
+
+    [Fact]
     public void Enter_makes_it_without_the_crosshair_on_it()
     {
         using var rig = new Rig(new(0, 0, 0, 100, 100, 100));
