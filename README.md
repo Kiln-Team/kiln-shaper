@@ -144,7 +144,7 @@ Shaper mode; the hotbar doesn't scroll and your weapon isn't drawn.
 | <kbd>Shift</kbd> + wheel | Grow or shrink the area on every side. With a brush or a shape in your hand: its size |
 | <kbd>Q</kbd> + wheel | Lift or lower the area or the build in your hand |
 | <kbd>Shift</kbd> + <kbd>Q</kbd> + wheel | Adjust a [shape](#shapes)'s height or a floor's thickness |
-| <kbd>Alt</kbd> + wheel | A brush's strength. With a prop in your hand: [turn it](#turn-an-object) 5°, with <kbd>Shift</kbd> 1° |
+| <kbd>Alt</kbd> + wheel | A brush's strength. With a prop in your hand: [turn it](#turn-an-object) 5°, with <kbd>Shift</kbd> 1°. With a copy or Blueprint set down: move it one cell nearer or farther, with <kbd>Shift</kbd> left or right |
 | <kbd>Ctrl</kbd> + wheel | The next or previous tool of the same kind |
 | Hold <kbd>Tab</kbd> | [The tool ring](#the-tool-ring-and-the-cards). A quick tap keeps it open for clicks |
 | <kbd>1</kbd> to <kbd>8</kbd> | Open a card while the ring or a card is open (each slice of the ring shows its number) |
@@ -433,6 +433,9 @@ the answer says how much; `//set water` fills it up again. Replace changes only 
 Your copy follows your crosshair. A click shows it in place. A click on that preview, or <kbd>Enter</kbd>, makes it; a
 click somewhere else moves it there, and a right click picks it up again. Shapes, Blueprints, props and Clear cube work
 the same way. A copy or Blueprint shows its whole box: gold in your hand, light blue once it is set down.
+
+**One cell at a time.** Once a copy or Blueprint is set down, <kbd>Alt</kbd> + wheel moves it one cell farther or nearer as
+you look at it, and with <kbd>Shift</kbd> as well one cell right or left. <kbd>Q</kbd> + wheel does the same up and down.
 
 **Lining pieces up.** Turn on **Line up with the last piece**, and the piece you placed last keeps a pale box. Point
 beside it and the next one goes right next to it, at the same height and without a gap. Point at it and the next one goes

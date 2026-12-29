@@ -57,6 +57,9 @@
     "strength": "Strength",
     // the lift key held with the wheel
     "lift": "Up / down",
+    // a copy or Blueprint that is set down: the strength key held with the wheel, and Shift held as well
+    "nudge": "1 cell nearer / farther",
+    "nudge_side": "1 cell left / right",
     // the wheel while the crosshair is in the air
     "distance": "Nearer / farther",
     // an area is marked and no tool is chosen yet
@@ -171,8 +174,8 @@
     "down": "Wheel down (pull a side, or aim nearer)",
     "grow": "Bigger (a brush or shape, or every side of the area)",
     "shrink": "Smaller (a brush or shape, or every side of the area)",
-    "stronger": "Stronger brush, thicker curve point, turn a prop",
-    "weaker": "Weaker brush, thinner curve point, turn a prop back",
+    "stronger": "Stronger brush, thicker curve point, turn a prop, move a copy 1 cell farther",
+    "weaker": "Weaker brush, thinner curve point, turn a prop back, move a copy 1 cell nearer",
     "next": "Next tool of this kind",
     "previous": "Previous tool of this kind",
     "primary": "Another key for left click",

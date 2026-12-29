@@ -80,6 +80,8 @@ public enum HandKeys
     FineTurn = 256,
     /// <summary>Held with Shift, the height key and the wheel: taller or flatter; a floor's thickness.</summary>
     Tall = 512,
+    /// <summary>A copy or Blueprint that is set down: one cell nearer or farther on the strength keys, with Shift left or right.</summary>
+    Nudge = 1024,
 }
 
 public enum HandMaterialKind
@@ -263,7 +265,7 @@ public sealed class HandState
         HandKeys.Lift => Shortcuts.Named("height"),
         HandKeys.Tall => (Shortcuts["height"].Mods & KeyMods.Shift) == 0 && Shortcuts.Named("height") is { } held ? "Shift + " + held : null,
         HandKeys.Distance => Shortcuts.NamedPair("up", "down", ShaperLocale.Get("wheel_keys.direction")),
-        HandKeys.Strength or HandKeys.FineTurn => Shortcuts.NamedPair("stronger", "weaker", ShaperLocale.Get("wheel_keys.strength")),
+        HandKeys.Strength or HandKeys.FineTurn or HandKeys.Nudge => Shortcuts.NamedPair("stronger", "weaker", ShaperLocale.Get("wheel_keys.strength")),
         HandKeys.TakeMaterial => Shortcuts.Named("sample"),
         HandKeys.PickUpAgain => Shortcuts.Named("secondary"),
         _ => null,
@@ -369,7 +371,7 @@ internal sealed class HandReader(IShaperSession session)
         // A brush only lands on ground, and a marked area has the wheel for itself.
         if (metres is not null && tool.Kind != HandKind.Brush && !(armed is null && marked)) keys |= HandKeys.Distance;
         if (armed is null && marked) keys |= HandKeys.Size | HandKeys.Lift;
-        if (preview.OfHand) keys |= HandKeys.PickUpAgain;
+        if (preview.OfHand) keys |= HandKeys.PickUpAgain | (tool.Kind is HandKind.Paste or HandKind.Blueprint ? HandKeys.Nudge : 0);
         var where = Where(aim, preview, armed is null || preview.OfHand);
         string? make = HandWords.Make(preview.Id ?? tool.Id);
         if (now is { } same && same.Says(armed, tool, preview, where, metres, wheelSide, keys, make, shortcuts)) return same;

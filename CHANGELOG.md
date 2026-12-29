@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.15.2 — Copies that bring everything along, and moving them one cell at a time
+
+Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.
+
+- <kbd>Alt</kbd> + wheel moves a copy or Blueprint you have set down one cell farther or nearer. With <kbd>Shift</kbd> as well it goes one cell right or left. <kbd>Q</kbd> + wheel still moves it up and down.
+- When a paste leaves its objects out because "Bring its objects along" is off, the preview and the answer say so. The switch stays on the Paste card while Save Blueprint is open, and the Blueprints card shows it while it is off.
+- A copy takes the books of the world's own houses along. Before, it left most of them out without a word.
+- A copy says how many loose items it leaves out, such as potions and food that lie about in the world's houses. Shaper can't copy those.
+- The line about containers now names coasters and plates too: they are copied empty, and their items stay in the originals.
+- Copies, pastes and Blueprints leave a Return Beacon out and say so, because a copied one never worked. Cut and Move leave it where it is.
+- **Remove objects** and Clear never take the world's own Return Beacon any more: Undo couldn't bring it back working. A copied one from an earlier version is still removed.
+
 ## 1.15.1 — Smooth makes slopes again
 
 Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.

@@ -238,6 +238,7 @@ public static class ShaperHud
         if (hand.Can(HandKeys.Strength) && own is null && keys.Hint(ShaperHint.Wheel(ShaperLocale.Get("hints.strength"), "Alt")) is { } strength)
             row.Add(strength with { Spare = SpareStrength });
         Lift(row, hand);
+        Nudge(row, hand);
         Distance(row, hand);
         if (!taking && Take(hand) is { } take) row.Add(take with { Spare = SpareMaterial });
     }
@@ -327,6 +328,14 @@ public static class ShaperHud
     private static void Lift(List<ShaperHint> row, HandState hand)
     {
         if (hand.Can(HandKeys.Lift) && hand.KeyFor(HandKeys.Lift) is { } key) Wheel(row, hand.Shortcuts, ShaperLocale.Get("hints.lift"), key, spare: SpareLift);
+    }
+
+    // One cell on, and one to the side with Shift held as well; a key the player gave the first has no Shift.
+    private static void Nudge(List<ShaperHint> row, HandState hand)
+    {
+        if (!hand.Can(HandKeys.Nudge) || hand.Shortcuts.Hint(ShaperHint.Wheel(ShaperLocale.Get("hints.nudge"), "Alt")) is not { } on) return;
+        row.Add(on with { Spare = SpareStrength });
+        if (on.Input == ShaperHintInput.Wheel) row.Add(ShaperHint.Wheel(ShaperLocale.Get("hints.nudge_side"), "Shift + Alt") with { Spare = SpareCorners });
     }
 
     private static void Distance(List<ShaperHint> row, HandState hand)

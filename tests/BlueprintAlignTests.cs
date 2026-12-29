@@ -25,10 +25,11 @@ public sealed class BlueprintAlignTests
         public readonly PanelSessionTests.Session Session;
         public readonly ShaperPanel Panel;
         public long Now = 1_000;
+        public ShaperFace Toward = ShaperFace.South; // the side toward the player: they look north
         public Rig(CellBox copy, bool lineUp = true)
         {
             Session = new() { Copy = copy, LineUpPieces = lineUp };
-            Panel = new(Session) { Clock = () => Now, EscapeToast = _ => { }, WedgeLook = () => ShaperFace.South };
+            Panel = new(Session) { Clock = () => Now, EscapeToast = _ => { }, WedgeLook = () => Toward };
             Panel.SetGrid(.5, default);
             Assert.True(Panel.Choose("copy", "copy.paste"));
         }
@@ -719,4 +720,105 @@ public sealed class BlueprintAlignTests
             Assert.True(Config.Find("kiln-shaper-client") is ModConfig<ShaperClientSettings> { Value.LineUpPieces: true });
         });
     }
+
+    // ---- one cell at a time ----
+
+    [Theory]
+    [InlineData(ShaperFace.South, 0, 1, 1, 0)] // they look north: away is north, their right is east
+    [InlineData(ShaperFace.West, 1, 0, 0, -1)]
+    [InlineData(ShaperFace.North, 0, -1, -1, 0)]
+    [InlineData(ShaperFace.East, -1, 0, 0, 1)]
+    public void Alt_and_the_wheel_move_a_set_down_copy_one_cell_the_way_the_player_looks(ShaperFace toward, int awayX, int awayZ, int rightX, int rightZ)
+    {
+        using var rig = new Rig(new(0, 0, 0, 5, 4, 3)) { Toward = toward };
+        rig.SetDown(new(40, 10, 40));
+        var was = rig.Standing!.Value;
+        CellBox On(int away, int right) => was with { X = was.X + away * awayX + right * rightX, Z = was.Z + away * awayZ + right * rightZ };
+        void Turn(int steps, KeyMods mods, CellBox to)
+        {
+            Assert.True(rig.Tool.TryWheel(steps, mods, vertical: false));
+            Assert.True(rig.Asked);
+            Assert.Equal((to, to.Min), (rig.Standing, rig.SentAt));
+            rig.Answer();
+        }
+        Turn(1, KeyMods.Alt, On(1, 0));
+        Turn(1, KeyMods.Alt | KeyMods.Shift, On(1, 1));
+        Turn(-2, KeyMods.Alt, On(-1, 1));
+        Turn(-1, KeyMods.Alt | KeyMods.Shift, On(-1, 0));
+        // The crosshair is still where they set it down: a click there makes it.
+        rig.Click(new(40, 10, 40));
+        Assert.False(rig.Asked);
+        Assert.Equal(On(-1, 0).Min, rig.SentAt);
+    }
+
+    [Fact]
+    public void A_copy_that_lined_up_goes_one_cell_from_where_it_stands()
+    {
+        using var rig = new Rig(Piece10 with { X = 0, Y = 0, Z = 0 });
+        var first = rig.Place(new(25, 10, 30), 1);
+        var aim = new CellPos(first.End.X + 1, 10, first.Z + 1); // east of it: edge on edge there, not where the aim is
+        rig.SetDown(aim);
+        var beside = rig.Standing!.Value;
+        Assert.Equal((first.End.X, first.Z), (beside.X, beside.Z));
+        for (int i = 1; i <= 3; i++)
+        {
+            Assert.True(rig.Tool.TryWheel(1, KeyMods.Alt | KeyMods.Shift, vertical: false));
+            Assert.Equal((beside with { X = beside.X + i }).Min, rig.SentAt);
+            rig.Answer();
+        }
+        Assert.True(rig.Tool.TryWheel(2, KeyMods.None, vertical: true)); // up and down goes on from there
+        Assert.Equal(beside with { X = beside.X + 3, Y = beside.Y + 2 }, rig.Standing);
+        rig.Answer();
+        Assert.True(rig.Tool.TryWheel(-1, KeyMods.Alt, vertical: false));
+        Assert.Equal(beside with { X = beside.X + 3, Y = beside.Y + 2, Z = beside.Z - 1 }, rig.Standing);
+    }
+
+    [Fact]
+    public void A_fast_wheel_asks_only_for_the_cell_it_stops_at_and_nothing_moves_what_is_not_set_down()
+    {
+        using var rig = new Rig(new(0, 0, 0, 5, 4, 3), lineUp: false);
+        Assert.False(rig.Tool.TryWheel(1, KeyMods.Alt, vertical: false)); // it follows the crosshair
+        Assert.Empty(rig.Session.Sent);
+        rig.SetDown(new(40, 10, 40));
+        var was = rig.Standing!.Value;
+        int before = rig.Session.Sent.Count;
+        for (int i = 0; i < 5; i++) Assert.True(rig.Tool.TryWheel(1, KeyMods.Alt, vertical: false));
+        Assert.Equal(before + 1, rig.Session.Sent.Count);
+        rig.Answer();
+        rig.Now += 1_000;
+        rig.Panel.Tick();
+        Assert.Equal((before + 2, was.Z + 5), (rig.Session.Sent.Count, rig.SentAt.Z));
+        rig.Answer();
+        // and back again before it was asked for: there is nothing to ask
+        Assert.True(rig.Tool.TryWheel(1, KeyMods.Alt, vertical: false));
+        rig.Answer();
+        int asked = rig.Session.Sent.Count;
+        rig.Now += 1_000;
+        rig.Panel.Tick();
+        Assert.Equal(asked, rig.Session.Sent.Count);
+        // a shape has no use for it
+        Assert.True(rig.Panel.Choose("shapes", "shapes.sphere"));
+        rig.Click(new(60, 10, 60));
+        int shape = rig.Session.Sent.Count;
+        Assert.False(rig.Tool.TryWheel(1, KeyMods.Alt, vertical: false));
+        Assert.Equal(shape, rig.Session.Sent.Count);
+    }
+
+    [Fact]
+    public void The_hints_name_the_one_cell_keys_once_a_copy_is_set_down() => ModeToolPickingTests.Run(r =>
+    {
+        string[] Says() { r.Tick(); return [.. ShaperHud.ModeRow(r.Client.Hand!, NoSelection, true, EscapeStep.DropPreview).Hints.Where(h => h.Key.Contains("Alt")).Select(h => h.Key + ": " + h.Label)]; }
+        r.Client.OnResult(new(900, "copy", true, 0, 0, "", new ShaperArgs().Set(ShaperProtocol.CopySizeKey, "5,4,3")));
+        Assert.True(r.Panel.Choose("copy", "copy.paste"));
+        r.Panel.Close();
+        r.Client.SetTarget(new(new(20, 6, 20), false, null));
+        Assert.Empty(Says());
+        r.Click();
+        Assert.Equal(["Alt: 1 cell nearer / farther", "Shift + Alt: 1 cell left / right"], Says());
+        r.Ready(r.Transport.Sent[^1]);
+        Assert.Equal(2, Says().Length);
+        Assert.True(r.Panel.Choose("shapes", "shapes.sphere"));
+        r.Click();
+        Assert.Empty(Says());
+    });
 }

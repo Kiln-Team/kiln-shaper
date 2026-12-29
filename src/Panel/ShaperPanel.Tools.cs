@@ -486,7 +486,8 @@ public sealed partial class ShaperPanel : IPreviewHost
         private void Changed()
         {
             rebuildPending = OwnPreviewShown && !panel.Job.Active &&
-                (shown.Spot != spot || shown.Lift != offsetY || shown.Held != Holding || !Same(shown.Draft, draft));
+                (shown.Spot != spot || shown.Lift != offsetY || shown.Held != Holding || !Same(shown.Draft, draft) ||
+                 SetDownBox is { } stands && stands != shown.Box); // one that stood lined up can keep its spot and stand a cell on
             if (rebuildPending) Rebuild();
         }
         /// <summary>Another point holds the copy now: its preview, where one is set down, is built again with that point where
@@ -521,6 +522,19 @@ public sealed partial class ShaperPanel : IPreviewHost
                 Changed();
             }
             CellPos Along(CellPos p) => new(p.X + to.X - from.X, p.Y + to.Y - from.Y, p.Z + to.Z - from.Z);
+        }
+        // Alt + wheel: a copy or Blueprint that is set down goes one cell a notch away from the player, with Shift to their right. It goes
+        // from where it stands, so one that lined up with the last piece stands free from here on. False: there is none.
+        private bool Nudge(int steps, bool sideways)
+        {
+            if (draft.Operation != "paste" || panel.disposed || panel.Job.Active || !OwnPreviewShown || spot is not { } at) return false;
+            var rule = Rule(draft.Parameters, offsetY, front, beside);
+            if (rule.Box(at, out var lined) is { } stands && lined is not null && rule.PointAt(stands) is { } point) at = new(point.X, point.Y - offsetY, point.Z);
+            var way = SideChoice.Side(sideways ? "right" : "away", panel.SafeWedgeLook()).Step();
+            int by = Math.Clamp(steps, -64, 64);
+            spot = new(at.X + way.X * by, at.Y, at.Z + way.Z * by); beside = null; pinned = null;
+            Changed();
+            return true;
         }
         /// <summary>The panel's tick: a rebuild that had to wait is asked for now. Panel lock held.</summary>
         internal void Tick()
@@ -619,14 +633,15 @@ public sealed partial class ShaperPanel : IPreviewHost
             double.IsFinite(r) ? (int)Math.Clamp(Math.Ceiling(r), 0, BrushPreset.MaxSize) : 4;
         /// <summary>Q + wheel: up and down, at most 256 cells either way; with Shift too, taller or flatter (a floor: thicker), and
         /// for what has neither, up and down as without it. Shift + wheel: its size; a copy has none to change. With Alt it is not
-        /// the size: Alt + Shift is a prop's finest turn.</summary>
+        /// the size: Alt + wheel moves a copy that is set down one cell away or nearer, with Shift too one cell right or left.</summary>
         public bool TryWheel(int steps, KeyMods mods, bool vertical)
         {
             lock (panel.gate)
             {
                 if (vertical && (mods & (KeyMods.Shift | KeyMods.Alt)) == KeyMods.Shift && Taller(steps)) return true;
                 if (vertical) { offsetY = PanelNumbers.Step(offsetY, steps, -256, 256); Changed(); return true; }
-                if ((mods & (KeyMods.Shift | KeyMods.Alt)) != KeyMods.Shift) return false;
+                if ((mods & KeyMods.Alt) != 0) return Nudge(steps, sideways: (mods & KeyMods.Shift) != 0);
+                if ((mods & KeyMods.Shift) == 0) return false;
                 if (draft.Operation == "paste") return true;
                 var parameters = draft.Parameters is null ? new Dictionary<string, string>() : new(draft.Parameters);
                 if (draft.Operation == "clearcube")
