@@ -164,8 +164,14 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             note += ClipboardArgs.LeftOff(ctx, pending.Props.Length);
             if (includeProps) note += AreaObjects.BeaconsLeftOut(ctx.Language, pending.Props.Length - sourceProps.Length);
             var cells = pending.Cells;
-            var catalogue = Props.Catalogue;
-            deferred = () => includeProps ? cells().WithoutProps(p => catalogue.IsReturnBeacon(p.Template)) : cells().WithoutProps();
+            // The list of objects is only asked for where there are some: without it a blueprint of blocks alone can still be placed.
+            if (!includeProps) deferred = () => cells().WithoutProps();
+            else if (sourceProps.Length == pending.Props.Length) deferred = cells;
+            else
+            {
+                var catalogue = Props.Catalogue;
+                deferred = () => cells().WithoutProps(p => catalogue.IsReturnBeacon(p.Template));
+            }
             var at = ClipboardArgs.Target(ctx, offset);
             readBox = new CellBox(at.X, at.Y, at.Z, size.SizeX, size.SizeY, size.SizeZ);
             step = at.ToCore();

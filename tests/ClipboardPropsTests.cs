@@ -113,6 +113,34 @@ public sealed class ClipboardPropsTests
     }
 
     [Fact]
+    public async Task A_paste_fitted_to_the_ground_says_it_too()
+    {
+        var f = new Site.SitePlacementTests.SiteFixture();
+        await f.CopyCottageWithYardApron(includeChair: true);
+        f.FillSlopedGarden(50, 30, 50);
+        string[] words = ["site=yes", "site.support=perimeter", "site.drop=6", "site.material=2", "at=50,30,50", "props=0"];
+        const string one = "Its 1 object is left out: the switch \"Bring its objects along\" is off.";
+        Assert.Contains(one, (await f.RunFlags("paste", RequestFlags.Preview, words)).Text);
+        var paste = await f.Run("paste", words);
+        Assert.True(paste.Ok, paste.Text);
+        Assert.Contains(one, paste.Text);
+        Assert.Empty(f.Props.Placements);
+    }
+
+    // The list of the server's objects can be missing, right after a start or on a game Kiln doesn't know yet.
+    [Fact]
+    public async Task A_blueprint_of_blocks_alone_needs_no_list_of_objects()
+    {
+        var props = new PropsBackendFake();
+        var f = WithProps(props);
+        f.Services.Schematics.Accept(ClipboardFixture.Player, "wall", new Schematic(2, 1, 1, [Voxel.Of(9), Voxel.Of(9)], []).ToBytes());
+        props.NotReady = true;
+        var paste = await f.Run("schem", "paste", "wall", "at=8,0,0");
+        Assert.True(paste.Ok, paste.Text);
+        Assert.Equal(Voxel.Of(9), f.World.Cells[new(9, 0, 0)]);
+    }
+
+    [Fact]
     public async Task A_copy_says_how_many_loose_items_it_leaves_out()
     {
         var props = new PropsBackendFake();

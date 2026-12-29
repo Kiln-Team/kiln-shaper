@@ -182,7 +182,11 @@ internal sealed class PropKiln : IPropKiln
     [RequiresCapability("world.loot_chests")]
     public bool HasLootPolicy(EntityId entity) => LootChests.Get(entity) is not null;
     public bool HasAltarClass(EntityId entity) => AltarClasses.Available && AltarClasses.Get(entity) is not null;
-    public bool IsWorldsOwn(EntityId entity) => World.Available && World.TryRead<uint>(entity, "StoredSceneId", out var scene) && scene != 0;
+    public bool IsWorldsOwn(EntityId entity)
+    {
+        if (!World.Available) return true; // can't be told: then it stays
+        return World.TryRead<uint>(entity, "StoredSceneId", out var scene) && scene != 0;
+    }
     // The component of a loose item, by the name it has had since December 2026 and the one before.
     private static readonly string[] Loose = ["DynamicRuntimePickupItem", "PickupItem"];
     public IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box)
@@ -409,7 +413,12 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
         return state;
     }
     public bool IsWorldsOwn(EntityId entity) => kiln.IsWorldsOwn(entity);
-    public IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box) => kiln.LooseItems(box);
+    public IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box)
+    {
+        try { return kiln.LooseItems(box); }
+        // Only a sentence of the answer hangs on it: a game build Kiln can't search doesn't stop the copy.
+        catch (Exception e) when (e is KilnUnavailableException or InvalidOperationException) { return []; }
+    }
     public PropActionResult MayChange(EntityId player, WorldPosition position, bool removal)
     {
         if (!kiln.GameplayAvailable) return PropActionResult.Refused(Core.Texts.TextRef.Of("props.refusals.protection_unavailable"));

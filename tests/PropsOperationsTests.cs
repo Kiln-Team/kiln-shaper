@@ -402,7 +402,14 @@ internal sealed class PropsFixture
 
 internal sealed class PropsBackendFake : IPropWorld
 {
-    public PropCatalogue Catalogue { get; set; } = new([PropsCatalogueTests.Chair], () => []);
+    public PropCatalogue Catalogue
+    {
+        get => NotReady ? throw new KilnUnavailableException("kiln.build", "Props aren't ready yet.") : catalogue;
+        set => catalogue = value;
+    }
+    private PropCatalogue catalogue = new([PropsCatalogueTests.Chair], () => []);
+    /// <summary>The server has no list of its objects (yet).</summary>
+    public bool NotReady;
     /// <summary>Filled item slots per object (missing: 0; null: can't be read).</summary>
     public readonly Dictionary<EntityId, int?> ItemsIn = [];
     public readonly List<(Guid Template, WorldPosition At)> Loose = [];

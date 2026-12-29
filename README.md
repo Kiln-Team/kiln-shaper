@@ -657,6 +657,10 @@ Kiln Shaper page: who may use Shaper, each group's tier, the limits, tool tuning
 - **Props outside a base go at the next restart.** The game keeps placed objects only inside a base. Shaper says so when
   you place, move or copy one outside; build a Flame Altar there first if it should stay.
 - **Props, loot chests and copies fitted to the ground can't be temporary.**
+- **Loose items can't be copied,** such as the potions and food that lie about in the world's houses. A copy says how many
+  it left out. Books on shelves come along.
+- **A Return Beacon works only where the game put it.** Copies and Blueprints leave it out, Cut and Move leave it where it
+  is, and Clear and **Remove objects** never take the world's own.
 - **Picking an object up by hand places a fresh one** where you put it down, so an object with items or special settings
   can't be picked up. The hint says why.
 - **An object can come back without its item.** When you undo or redo a move after the object was taken apart, it comes

@@ -48,6 +48,17 @@ public sealed class PropWorldKilnTests
     }
 
     [Fact]
+    public void Loose_items_that_cannot_be_searched_for_stop_no_copy()
+    {
+        kiln.Loose = _ => [(PropsCatalogueTests.ChairId, new(1, 2, 3))];
+        Assert.Single(world.LooseItems(new(0, 0, 0, 9, 9, 9)));
+        kiln.Loose = _ => throw new InvalidOperationException("World.Find(PickupItem): unavailable");
+        Assert.Empty(world.LooseItems(new(0, 0, 0, 9, 9, 9)));
+        kiln.Loose = _ => throw new KilnUnavailableException("kiln.world", "no world");
+        Assert.Empty(world.LooseItems(new(0, 0, 0, 9, 9, 9)));
+    }
+
+    [Fact]
     public void A_preview_moved_about_makes_Kiln_read_all_objects_once()
     {
         // 1.7.2: 0.2 to 0.5 s on the tick for every step.
@@ -442,6 +453,8 @@ public sealed class PropWorldKilnTests
         public GameplayActions Denied;
         public InventoryContents? Inventory;
         public bool LootPolicy, AltarClass, Held, Rolls;
+        public Func<CellBox, IReadOnlyList<(Guid, WorldPosition)>> Loose = _ => [];
+        public IReadOnlyList<(Guid Template, WorldPosition At)> LooseItems(CellBox box) => Loose(box);
         public int TemplateReads;
         public Exception? TemplatesFail;
         public bool Loaded = true;
