@@ -2930,7 +2930,7 @@
       "emptied_other": "Removing {0:N0} containers takes the items in them too; Undo brings the items back.",
       "emptied_no_undo_one": "Removing {0:N0} container takes the items in it too, and Undo is off here: they don't come back.",
       "emptied_no_undo_other": "Removing {0:N0} containers takes the items in them too, and Undo is off here: they don't come back.",
-      "copied_empty": "Containers are copied empty; their items stay in the originals.",
+      "copied_empty": "Containers and displays (coasters, plates) are copied empty; their items stay in the originals.",
       "undo_unstretched_one": "{0:N0} object stretched unevenly comes back unstretched if you undo.",
       "undo_unstretched_other": "{0:N0} objects stretched unevenly come back unstretched if you undo.",
       "undo_normal_size_one": "{0:N0} resized object comes back at the normal size if you undo: this server can't place objects at a different size.",

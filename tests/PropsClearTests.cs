@@ -778,7 +778,7 @@ public sealed class PropsClearTests
         props.ItemsIn[new(35)] = 4;
         var copy = await f.Run("copy");
         Assert.True(copy.Ok, copy.Text);
-        Assert.Contains("Containers are copied empty", copy.Text);
+        Assert.Contains("Containers and displays (coasters, plates) are copied empty", copy.Text);
         Assert.Contains("7 objects", copy.Text);
     }
 
@@ -1124,7 +1124,7 @@ public sealed class PropsClearTests
         f.Props.ItemsIn[new(35)] = 4;
         var result = await RunTool(f, "prop-duplicate", new ShaperArgs().Set("entity", 35).Set("dx", 1));
         Assert.True(result.Ok, result.Text);
-        Assert.Contains("Containers are copied empty; their items stay in the originals.", result.Text);
+        Assert.Contains("Containers and displays (coasters, plates) are copied empty; their items stay in the originals.", result.Text);
         Assert.Equal(WorldChest.Id, Assert.Single(f.Props.PlacedTemplates));
         Assert.Equal(new EntityId(100), Assert.Single(f.Props.GuardedChests));
         Assert.Empty(f.Props.Removed);

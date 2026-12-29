@@ -182,7 +182,8 @@ public sealed class PropCatalogue(IEnumerable<PropTemplate> templates, Func<IRea
         templates.Where(t =>
             {
                 string family = familyOf?.Invoke(t) ?? "";
-                if (Excluded(t, family)) return false;
+                // The bare loose item: dozens of dishes "place" it, but which one it is, the game keeps in the object, so a copy would be of nothing.
+                if (Excluded(t, family) || t.Name.StartsWith("Base_LootPickup_", StringComparison.OrdinalIgnoreCase)) return false;
                 return t.Kind == TemplateKind.Prop || IsWall(t.Name) || placeable.Contains(t.Id) || IsWorldObject(t.Name, family);
             })
             .Select(t => new PropTemplate(t.Id, t.Name, t.DisplayName, CategoryOf(t.Name)));

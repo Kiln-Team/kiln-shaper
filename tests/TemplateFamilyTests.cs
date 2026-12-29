@@ -96,6 +96,8 @@ public sealed class TemplateFamilyTests
         Assert.Single(PropCatalogue.AreaTemplatesOf([T(1, "Some_Item_Placed_Thing")], new HashSet<Guid> { Id(1) }, _ => "None"));
         Assert.Single(PropCatalogue.AreaTemplatesOf([T(2, "WaterDispenser_1024_PLAYER")], new HashSet<Guid> { Id(2) }, _ => "Water"));
         Assert.Empty(PropCatalogue.AreaTemplatesOf([T(3, "PLACEMENT_HELPER_T1_Animal_Farm_Goat")], new HashSet<Guid> { Id(3) }, _ => "Animal"));
+        // what a dish "places": a bare loose item, with the dish itself kept in the object
+        Assert.Empty(PropCatalogue.AreaTemplatesOf([T(4, "Base_LootPickup_RandomLoot_Generic", TemplateKind.Pickup)], new HashSet<Guid> { Id(4) }, _ => "LootPickup"));
     }
 
     [Fact]
