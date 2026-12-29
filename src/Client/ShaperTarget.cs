@@ -110,6 +110,7 @@ internal sealed class CrosshairTargetSource : IShaperTargetSource
 
     public ShaperTarget? Read(in ShaperTargetFrame frame)
     {
+        if (!frame.PlayHudShown) return null; // no marks on screen (a game menu, or the player hid the HUD): no click lands unseen
         var camera = frame.Camera;
         AimRay? ray = camera.Valid
             ? new AimRay(ShaperAim.BrushRayOrigin(camera.Position, camera.Forward, camera.Distance), camera.Forward)

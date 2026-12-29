@@ -10,6 +10,8 @@
 - Survival pastes and repeats charge for furniture and items from your bag and linked Magic chests.
   Choose **Leave out what I don't have** to place what you can afford. Blocks are still required in full.
 
+- With the game's HUD hidden, Shaper's tools aim at nothing, so no click changes blocks you get no mark for.
+
 ## 1.15.2 — Copies that bring everything along, and moving them one cell at a time
 
 Update the server and every player's game together. Kiln 0.2.0-dev.33.7 or newer is required.

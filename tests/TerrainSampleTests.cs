@@ -405,6 +405,7 @@ public sealed class TerrainSampleTests
         Assert.NotNull(target);
         Assert.Equal(ShaperTargetKind.Entity, target!.Kind);
         Assert.True(target.HitEntity);
+        Assert.Null(crosshair.Read(frame with { PlayHudShown = false })); // nothing is aimed at while the marks are hidden
 
         using var kiln = new KilnHarness();
         kiln.Run(() =>
