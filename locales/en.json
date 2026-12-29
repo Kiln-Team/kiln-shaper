@@ -1954,7 +1954,7 @@
         "set": "/sh set air also removes the objects in the area: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups. Add props=no to keep them. A chest or station with items stays unless you add confirm: its items go with it, and undo brings the items back.",
         "clearcube": "Clears the ground, blocks and objects inside the cube (props=no keeps the objects; chests with items stay unless you add confirm).",
         "excavate": "Clearing all (the default) also removes the objects in the area: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups. ground or blocks leave them, and so does props=no. A chest or station with items stays unless you add confirm: its items go with it, and undo brings the items back.",
-        "cut": "Cut keeps the contents of containers in your copy. Add confirm to take full containers, or props=no to leave all objects.",
+        "cut": "Objects come along. A container with items in it stays unless you add confirm: then it goes too, and your copy has its items. Add props=no to leave all objects.",
         "move": "Move takes containers along with their contents. Add props=no to leave all objects.",
         "copy": "Objects come along: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups, each at its own spot, turn and size. Add props=no to leave them out. Containers keep their contents.",
         "prop_move": "Works on every object, not only the Props list: furniture, props, crafting stations, chests, trees, bushes, rocks and pickups. Flame Altars and objects with special settings stay where they are. A chest or station with items stays unless you add confirm: its items go with it, and undo brings the items back.",
@@ -2715,9 +2715,9 @@
       "short_item": "{0} (need {1:N0}, have {2:N0}, short {3:N0})",
       // {0} number of additional items not listed
       "more": "+{0:N0} more",
-      // {0} how many items were left out
-      "omitted_one": "Left out {0:N0} item.",
-      "omitted_other": "Left out {0:N0} items.",
+      // {0} how many items the player doesn't have, so the paste goes without them
+      "omitted_one": "Left out {0:N0} item you don't have.",
+      "omitted_other": "Left out {0:N0} items you don't have.",
       // {0} formatted list of required items
       "preview_ready": "Materials: {0} (in bag / Magic chests).",
       // {0} formatted list of missing items
@@ -2903,9 +2903,9 @@
     "contents": {
       "unread_one": "{0:N0} container couldn't be read. Its copy is empty.",
       "unread_other": "{0:N0} containers couldn't be read. Their copies are empty.",
-      "unknown_one": "{0:N0} unknown item was left out.",
-      "unknown_other": "{0:N0} unknown items were left out.",
-      "limit": "Too many items for one Blueprint.",
+      "unknown_one": "Left out {0:N0} item this server doesn't know.",
+      "unknown_other": "Left out {0:N0} items this server doesn't know.",
+      "limit": "The containers here hold too many items for one Blueprint. Mark a smaller area.",
       "missed_one": "{0:N0} item couldn't be placed.",
       "missed_other": "{0:N0} items couldn't be placed.",
       "gear": "Gear keeps its level, rarity and upgrades. Gems, dye and wear aren't copied.",

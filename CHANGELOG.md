@@ -2,14 +2,11 @@
 
 ## Unreleased
 
-- Copies bring along container contents, displayed gear, loose items and the item you get when picking up furniture.
-  Move carries the original stacks. Cut still asks before taking a full container. Undo leaves changed containers alone.
-
-- Blueprints and share codes save these items too. Older versions open the building without its items.
-
-- Survival pastes and repeats charge for furniture and items from your bag and linked Magic chests.
-  Choose **Leave out what I don't have** to place what you can afford. Blocks are still required in full.
-
+- Copy, cut, paste, repeat and Blueprints bring everything along: what is in chests, on coasters, plates and weapon racks, and the items that lie about. Upgraded gear stays upgraded. Gems, dye and wear aren't copied.
+- Move takes full containers along with everything in them, and Undo and Redo of a move do too. Cut still leaves a full container where it is until you say so.
+- Undo takes a pasted house away again, with its full chests. If somebody changed what is in one of them, Undo names that chest and changes nothing until you have emptied it.
+- Blueprints and share codes from this version open in older ones, without the items.
+- Where building costs materials, a paste or repeat also costs its furniture and items, from your bag and linked Magic chests. If you lack some, it is refused and says what is missing. **Leave out what I don't have** on the Paste and Blueprints cards (typed: `leaveout=yes`) pastes the rest. You always need all the blocks.
 - With the game's HUD hidden, Shaper's tools aim at nothing, so no click changes blocks you get no mark for.
 
 ## 1.15.2 — Copies that bring everything along, and moving them one cell at a time

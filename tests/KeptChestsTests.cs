@@ -43,6 +43,8 @@ public sealed class KeptChestsTests
         props.Live[new(36)] = Object(36, WorldChest, new(1.75, .75, 2.25));   // empty
         props.ItemsIn[new(33)] = null;
         props.ItemsIn[new(35)] = 4;
+        props.Shelves.Kinds.Add(props.Live[new(35)].Template);
+        props.Shelves.Add(new(35), new(0, 7, 1), new(1, 8, 20), new(2, 7, 3), new(5, 9, 1));
     }
 
     [Theory]
@@ -51,7 +53,6 @@ public sealed class KeptChestsTests
     [InlineData("clearcube", "size=8 anchor=bottom at=4,0,4")]
     [InlineData("arch", "material=200 open=1")]
     [InlineData("cut", "")]
-    [InlineData("move", "cells=1 direction=up")]
     [InlineData("prop-delete", "")]
     public async Task The_preview_counts_what_stays_for_its_items_and_the_switch_takes_it(string op, string settings)
     {
@@ -67,6 +68,34 @@ public sealed class KeptChestsTests
         var done = await Send(op, settings, preview: false, alsoFull: true);
         Assert.True(done.Ok, done.Text);
         Assert.Contains(new EntityId(35), props.Removed);
+        Assert.Contains(new EntityId(33), props.Removed);
+    }
+
+    [Fact]
+    public async Task A_move_takes_the_full_chest_and_has_no_switch_for_one_it_cannot_read()
+    {
+        await Area();
+        const string up = "cells=1 direction=up";
+        var plain = await Send("move", up, preview: true, alsoFull: false);
+        Assert.True(plain.Ok, plain.Text);
+        Assert.False(plain.Data!.Has(AreaObjects.KeptItemsKey));
+        Assert.Contains("1 object stayed where it is: Shaper can't check it for items right now.", plain.Text);
+        Assert.DoesNotContain("anyway", plain.Text);
+
+        var done = await Send("move", up, preview: false, alsoFull: false);
+        Assert.True(done.Ok, done.Text);
+        Assert.Contains(new EntityId(35), props.Removed);
+        Assert.DoesNotContain(new EntityId(33), props.Removed);
+        Assert.Equal(4, props.Shelves.Count(props.Live.Keys.Single(e => e.Value != 35 && props.Shelves.Count(e) > 0)));
+    }
+
+    [Fact]
+    public async Task A_cut_that_takes_a_chest_it_cannot_read_says_the_copy_is_empty()
+    {
+        await Area();
+        var done = await Send("cut", "", preview: false, alsoFull: true);
+        Assert.True(done.Ok, done.Text);
+        Assert.Contains("1 container couldn't be read. Its copy is empty.", done.Text);
         Assert.Contains(new EntityId(33), props.Removed);
     }
 

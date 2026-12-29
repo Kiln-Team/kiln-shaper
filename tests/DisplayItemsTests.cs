@@ -186,7 +186,7 @@ public sealed class DisplayItemsTests
         props.ItemTypes = props.ItemTypes.Where(t => t.Id.Value != 999).ToArray();
         var again = await f.Run("schem", "paste", "again", "at=16,0,0");
         Assert.True(again.Ok, again.Text);
-        Assert.Contains("4 unknown items were left out.", again.Text);
+        Assert.Contains("Left out 4 items this server doesn't know.", again.Text);
         Assert.Equal(2, props.Pickups.Count);
     }
 
@@ -534,7 +534,7 @@ public sealed class DisplayItemsTests
         await Copy(f);
         var result = await f.Run("paste", "at=8,0,0", "leaveout=yes");
         Assert.True(result.Ok, result.Text);
-        Assert.Contains("Left out 10 items.", result.Text);
+        Assert.Contains("Left out 10 items you don't have.", result.Text);
         Assert.Equal(0, bank.Backpack[new(500)]);
         Assert.Contains(new LooseItem(500, 2), props.Pickups.Values);
         Assert.Single(props.Live.Values, p => p.Template == CoasterId);

@@ -230,7 +230,8 @@ internal sealed class FilledMove
                 foreach (var (from, to) in pairs) world.Moved(redo ? to : from, redo ? from : to);
                 Locate(ctx);
             }
-            throw new TextArgumentException(TextRef.Of(redo ? "ops.history_step.move_redo_no_room" : "ops.history_step.move_undo_no_room"));
+            throw new TextArgumentException(redo ? TextRef.Of("ops.history_step.move_redo_no_room")
+                : TextRef.Of("ops.history_step.move_undo_no_room"));
         }
         if (!redo) ContainerItems.Follow(ctx.State, before.Zip(pairs, (was, now) => (was.From, now.From)));
         var second = Next(redo ? went : came) ? await Step(redo) : null;

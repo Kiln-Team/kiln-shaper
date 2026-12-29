@@ -237,7 +237,7 @@ internal static class AreaObjects
                 else if (!PropScales.IsNormal(size.Value) && !world.ScaleAvailable) lostSize++;
             }
             if (items > 0 && use != AreaObjectUse.Remove) (filled ??= []).Add(taken.Count);
-            if (items is null && !changes) unread++;
+            if (items is null && use != AreaObjectUse.Remove) unread++;
             taken.Add(p);
         }
 
@@ -251,7 +251,7 @@ internal static class AreaObjects
             note += changes
                 ? Sentence(sized, ShaperLocale.In(l, "ops.objects.resized_kept_one", sized), ShaperLocale.In(l, "ops.objects.resized_kept_other", sized))
                 : Sentence(sized, ShaperLocale.In(l, "ops.objects.resized_left_out_one", sized), ShaperLocale.In(l, "ops.objects.resized_left_out_other", sized));
-        note += ItemsNote(ctx, full, unknown);
+        note += ItemsNote(ctx, full, unknown, anyway: !carry);
         bool undo = KernelOperation.UndoWorks(ctx);
         if (emptied > 0)
             note += undo
@@ -263,7 +263,7 @@ internal static class AreaObjects
         if (undo && lostSize > 0)
             note += Sentence(lostSize, ShaperLocale.In(l, "ops.objects.undo_normal_size_one", lostSize),
                 ShaperLocale.In(l, "ops.objects.undo_normal_size_other", lostSize));
-        return new(taken.ToArray(), note) { KeptItems = full + unknown, Filled = filled ?? [], Unread = unread };
+        return new(taken.ToArray(), note) { KeptItems = carry ? 0 : full + unknown, Filled = filled ?? [], Unread = unread };
     }
 
     /// <summary>The words for Return Beacons a copy or a paste leaves out (empty for none).</summary>
@@ -272,15 +272,16 @@ internal static class AreaObjects
 
     /// <summary>The words for objects left because they hold items (<paramref name="full"/>) or can't be checked for items
     /// (<paramref name="unknown"/>), and the command that removes them anyway: the pick's own check, and Kiln 32.18's check at
-    /// the removal (<see cref="PropRemoval.HoldsItems"/>, <see cref="PropRemoval.ItemsUnreadable"/>).</summary>
-    public static string ItemsNote(OperationContext ctx, int full, int unknown)
+    /// the removal (<see cref="PropRemoval.HoldsItems"/>, <see cref="PropRemoval.ItemsUnreadable"/>). Without <paramref name="anyway"/>
+    /// for a move, which has no such command: it takes full containers along and never one it can't read.</summary>
+    public static string ItemsNote(OperationContext ctx, int full, int unknown, bool anyway = true)
     {
         string note = "", l = ctx.Language;
         if (full > 0)
             note += Sentence(full, ShaperLocale.In(l, "ops.objects.full_kept_one", full), ShaperLocale.In(l, "ops.objects.full_kept_other", full));
         if (unknown > 0)
             note += Sentence(unknown, ShaperLocale.In(l, "ops.objects.unchecked_kept_one", unknown), ShaperLocale.In(l, "ops.objects.unchecked_kept_other", unknown));
-        if (full + unknown > 0)
+        if (anyway && full + unknown > 0)
             note += " " + (full + unknown == 1 ? ShaperLocale.In(l, "ops.objects.remove_anyway_one", ConfirmLine(ctx))
                 : ShaperLocale.In(l, "ops.objects.remove_anyway_other", ConfirmLine(ctx)));
         return note;

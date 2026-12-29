@@ -429,8 +429,10 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             if (await ValidateProps(ctx, w) is { } denied) return OperationOutcome.Refused(RefusalCode.WorldRefused, denied);
             var plan = w.Plan!;
             if (ctx.OnTop?.Refusal(plan) is { } inTheWay) return inTheWay;
+            Dictionary<byte, long>? counted = null;
+            async Task<Dictionary<byte, long>> BlockCosts() => counted ??= await Costs(ctx, plan, w);
             await using var purchase = w.Action is "paste" or "stack" && w.Placing.Count > 0 && MaterialCostGate.IsActive(ctx)
-                ? await PasteItems.Plan(ctx, Props, w.Placing, MaterialCostGate.Evaluate(ctx, await Costs(ctx, plan, w), w.Footprint, checkStock: false), w.Footprint)
+                ? await PasteItems.Plan(ctx, Props, w.Placing, MaterialCostGate.Evaluate(ctx, await BlockCosts(), w.Footprint, checkStock: false), w.Footprint)
                 : null;
             if (purchase is not null)
             {
@@ -443,7 +445,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             if (ctx.PreviewOnly)
             {
                 string costNote = MaterialCostGate.IsActive(ctx)
-                    ? MaterialCostGate.PreviewNote(ctx, purchase?.Total ?? MaterialCostGate.Evaluate(ctx, await Costs(ctx, plan, w), w.Footprint), data)
+                    ? MaterialCostGate.PreviewNote(ctx, purchase?.Total ?? MaterialCostGate.Evaluate(ctx, await BlockCosts(), w.Footprint), data)
                     : "";
                 // Objects that go (cut, move) show as red posts: they have no cells of their own.
                 var markers = ProposedSurface.ObjectMarkers(w.Edit.PropsToRemove.Select(p => ctx.World.CellOf(ClipboardProps.Position(ctx, p))));
@@ -472,7 +474,7 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
                 return OperationOutcome.Refused(RefusalCode.Failed, ShaperLocale.In(ctx.Language, "errors.canceled_nothing_changed"));
             (w.Going, w.GoingWithPrevious) = ([.. removals.Order.Select(i => going[i])], removals.WithPrevious);
             if (purchase is not null && await purchase.ChargeAsync() is { } shortOfItems) return shortOfItems;
-            var (payment, costRefusal) = await MaterialCostGate.ChargeAsync(ctx, await Costs(ctx, plan, w), w.Footprint);
+            var (payment, costRefusal) = await MaterialCostGate.ChargeAsync(ctx, await BlockCosts(), w.Footprint);
             if (costRefusal is not null) return costRefusal;
             // perf-mod: without props, each changed game chunk is written once in one transaction, paced per tick. A cut or
             // move canceled halfway, or refused in part, is put back (review): half of it would leave the area half moved.
@@ -558,12 +560,13 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             (held ? carry!.Going : removing).Add(options =>
             {
                 var captured = cut?.GetValueOrDefault(entity.Value);
-                if (Props.Get(entity) != was || held && !carry!.Arrived(entity) || (captured is null ? Props.ItemsInside(entity) is not 0 :
+                bool unread = confirmed && captured is null && Props.ItemsInside(entity) is null;
+                if (Props.Get(entity) != was || held && !carry!.Arrived(entity) || !unread && (captured is null ? Props.ItemsInside(entity) is not 0 :
                     Props.Contents(entity) is not { } now || !now.SequenceEqual(captured)))
                     return ObjectCall.Fail(ShaperLocale.In(ctx.Language, "ops.clipboard.object_changed"));
                 // s8-1218: without confirm, Kiln 32.18 checks for items right at the removal and keeps a filled object; a
                 // cut or move goes whole, so that stops it.
-                var r = Props.TryRemove(entity, options, keepFilled: captured is null);
+                var r = Props.TryRemove(entity, options, keepFilled: captured is null && !unread);
                 if (r == PropRemoval.Removed) return ObjectCall.Ok;
                 if (r is not (PropRemoval.HoldsItems or PropRemoval.ItemsUnreadable)) return ObjectCall.Fail(ShaperLocale.In(ctx.Language, "ops.objects.remove_failed"));
                 goAhead = AreaObjects.GoAheadLine(ctx);
@@ -677,10 +680,10 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
         }
         bool confirmed = w.Action == "cut" && AreaObjects.Confirmed(ctx);
         w.Full.Clear();
-        var removed = w.Edit.PropsToRemove.Select(r => r.SourceId).ToHashSet();
+        var removed = w.Edit.PropsToRemove.ToDictionary(r => r.SourceId, r => r.Contents);
         foreach (var p in w.Originals)
         {
-            if (!removed.Contains(p.Entity.Value)) continue;
+            if (!removed.TryGetValue(p.Entity.Value, out var copied)) continue;
             await pace.Step();
             if (Props.Get(p.Entity) != p) return ShaperLocale.In(ctx.Language, "ops.clipboard.object_changed");
             if (Props.IdentityState(p.Entity) != PropIdentityState.None) return ShaperLocale.In(ctx.Language, "ops.clipboard.special_settings") + AreaObjects.LeaveOutLine(ctx);
@@ -693,9 +696,8 @@ public abstract class ClipboardOperation(IPropWorld props) : ShaperOperation, IS
             {
                 if (w.Action == "move" && inside > 0 && Props.Slots(p.Entity) is { Count: > 0 } slots && slots.Count == inside)
                     w.Full.Add(p.Entity);
-                else if (!confirmed) return ShaperLocale.In(ctx.Language, "ops.clipboard.container_changed");
-                else if (w.Edit.PropsToRemove.First(r => r.SourceId == p.Entity.Value).Contents is not { } copied ||
-                    Props.Contents(p.Entity) is not { } now || !now.SequenceEqual(copied))
+                // A cut takes what the copy has, or a container nobody can read: undo brings it back with its items.
+                else if (!confirmed || (copied is null ? inside is not null : Props.Contents(p.Entity) is not { } now || !now.SequenceEqual(copied)))
                     return ShaperLocale.In(ctx.Language, "ops.clipboard.container_changed");
             }
             if (zones && Props.MayChange(ctx.Caller.Player, p.Position, true) is { Ok: false } denied) return denied.TextFor(ctx);
