@@ -41,7 +41,7 @@ internal static class BlueprintItems
         if (!saving && !props.Any(p => p.OwnGuid != Guid.Empty || p.Pickup?.ItemGuid is { } id && id != Guid.Empty ||
             p.Contents is { Count: > 0 } held && held[0].ItemGuid != Guid.Empty))
             return (props as PropRecord[] ?? props.ToArray(), "");
-        var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx));
+        var pace = new CellIo.Pacer(ctx, int.MaxValue);
         var result = new List<PropRecord>(props.Count);
         long missed = 0;
         Catalogue? catalogue = null;

@@ -12,7 +12,7 @@ namespace KilnShaper.Ops;
 /// box instead of a dictionary of cells. One 64-bit entry per cell of <see cref="Box"/>: 0 when the cell stays, else the
 /// voxel as read and the voxel to write, each with its building occupancy. The preview steps through neighbours and the
 /// apply finds a cell by index; nothing is allocated per cell. Built once (off the tick), then only read: safe to read from
-/// any thread.</summary>
+/// any thread (but see <see cref="TakeLosses"/>).</summary>
 public sealed class KernelPlan : IDisposable
 {
     private const ulong Mark = 1UL << 40, BeforeBlock = 1UL << 32, AfterBlock = 1UL << 33, Visible = 1UL << 34;
@@ -152,16 +152,45 @@ public sealed class KernelPlan : IDisposable
     /// <summary>The raw entries, one per cell of <see cref="Box"/> (x fastest, then y, then z).</summary>
     internal ReadOnlySpan<ulong> Entries => cells.AsSpan(0, (int)Math.Min(cells.LongLength, Box.Count));
 
-    private void Tally(ulong e)
+    private void Tally(ulong e, int one = 1)
     {
-        Count++;
+        Count += one;
         if (!VisibleOf(e)) return;
         switch (KindOf(e))
         {
-            case PreviewKind.Added: Added++; break;
-            case PreviewKind.Removed: Removed++; break;
-            default: Repainted++; break;
+            case PreviewKind.Added: Added += one; break;
+            case PreviewKind.Removed: Removed += one; break;
+            default: Repainted += one; break;
         }
+    }
+
+    /// <summary>Takes the cells of <paramref name="area"/> that end up empty out of this plan and returns them as one of their own,
+    /// for an edit that writes them last.</summary>
+    internal KernelPlan TakeLosses(CellBox area, CancellationToken cancel = default)
+    {
+        var b = Box;
+        int x0 = Math.Max(area.X, b.X), y0 = Math.Max(area.Y, b.Y), z0 = Math.Max(area.Z, b.Z);
+        int x1 = Math.Min(area.End.X, b.End.X), y1 = Math.Min(area.End.Y, b.End.Y), z1 = Math.Min(area.End.Z, b.End.Z);
+        if (Count == 0 || x0 >= x1 || y0 >= y1 || z0 >= z1) return Empty;
+        var box = new CellBox(x0, y0, z0, x1 - x0, y1 - y0, z1 - z0);
+        var losses = new KernelPlan(box, new ulong[box.Count], false);
+        int passed = 0;
+        long to = 0;
+        for (int z = z0; z < z1; z++)
+        for (int y = y0; y < y1; y++, Core.LongWork.Row(ref passed, box.SizeX, cancel))
+        {
+            long from = IndexOf(new(x0, y, z));
+            for (int x = x0; x < x1; x++, from++, to++)
+            {
+                ulong e = cells[from];
+                if (e == 0 || !AfterOf(e).IsAir) continue;
+                losses.cells[to] = e;
+                losses.Tally(e);
+                cells[from] = 0;
+                Tally(e, -1);
+            }
+        }
+        return losses;
     }
 
     private long IndexOf(CellPos p)

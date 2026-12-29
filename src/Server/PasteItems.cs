@@ -13,7 +13,7 @@ internal sealed class PasteItems : IAsyncDisposable
     private readonly OperationContext ctx;
     private readonly CellBox box;
     private readonly Dictionary<uint, long> unused = [];
-    private readonly Dictionary<uint, Queue<(EntityId Owner, InventorySlot Slot)>> gear = [];
+    private readonly Dictionary<uint, List<(EntityId Owner, InventorySlot Slot)>> gear = [];
     private MaterialPayment? payment;
     private MaterialEvaluation stacks = MaterialEvaluation.FreeResult;
     private readonly List<PropRecord?> selected = [];
@@ -46,7 +46,7 @@ internal sealed class PasteItems : IAsyncDisposable
         var bill = new PasteItems(ctx, box, blocks);
         var bank = ctx.Services!.Materials;
         var all = blocks.Requirements.ToDictionary(r => r.Item.Value);
-        var pace = new CellIo.Pacer(ctx, CellIo.ObjectsPerTick(ctx));
+        var pace = new CellIo.Pacer(ctx, int.MaxValue);
         bool omit = allowOmissions && ClipboardArgs.Bool(ctx.Args, "leaveout", false);
         var gearNeeds = new Dictionary<uint, int>();
         void Add(uint id, int count, string? label = null)
@@ -86,8 +86,8 @@ internal sealed class PasteItems : IAsyncDisposable
             {
                 uint id = source.Slot.Item.Value;
                 if (!gearNeeds.ContainsKey(id)) continue;
-                if (!bill.gear.TryGetValue(id, out var queue)) bill.gear[id] = queue = new();
-                queue.Enqueue(source);
+                if (!bill.gear.TryGetValue(id, out var pieces)) bill.gear[id] = pieces = [];
+                pieces.Add(source);
             }
         var stackNeeds = all.Values.Select(r => r with { Required = r.Required - gearNeeds.GetValueOrDefault(r.Item.Value) })
             .Where(r => r.Required > 0).ToArray();
@@ -184,12 +184,20 @@ internal sealed class PasteItems : IAsyncDisposable
             foreach (var r in payment.Requirements) unused[r.Item.Value] = r.Required;
     }
 
+    /// <summary>Moves the player's own piece into the copy: the one most like the copied one, so nobody loses their best sword to a
+    /// wall. One that can't go (it changed hands, or lies on the action bar) leaves it to the next.</summary>
     public async Task<bool> MoveGear(EntityId entity, StoredItem item)
     {
-        if (!gear.TryGetValue(item.Item, out var queue) || !queue.TryDequeue(out var source)) return false;
         var bank = ctx.Services!.Materials;
-        try { return await bank.MoveGearAsync(source.Owner, source.Slot, entity, item.Slot); }
-        catch (Exception e) when (e is KilnUnavailableException or InvalidOperationException or ArgumentException) { return false; }
+        int level = item.Gear is { } like ? like.Level + like.Unlocked : 0, rarity = item.Gear?.Rarity ?? -1;
+        while (gear.TryGetValue(item.Item, out var pieces) && pieces.Count > 0)
+        {
+            var source = pieces.MinBy(p => (Math.Abs(p.Slot.Level - level), Math.Abs((p.Slot.Rarity is { } r ? (int)r : -1) - rarity), p.Slot.Level));
+            pieces.Remove(source);
+            try { if (await bank.MoveGearAsync(source.Owner, source.Slot, entity, item.Slot)) return true; }
+            catch (Exception e) when (e is KilnUnavailableException or InvalidOperationException or ArgumentException) { return false; }
+        }
+        return false;
     }
 
     public async Task<string> Settle()

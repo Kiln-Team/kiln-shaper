@@ -602,7 +602,7 @@ internal sealed class KilnMaterialBank(IShaperWorld world, Action<string>? log =
         {
             if (api.ReadItems(owner) is not { } inv) continue;
             foreach (var slot in inv.Slots)
-                if (!slot.IsEmpty && slot.IsGear && !slot.ItemEntity.IsNone && slot.Count == 1) result.Add((owner, slot));
+                if (!slot.IsEmpty && slot.IsGear && !slot.IsEquipped && !slot.ItemEntity.IsNone && slot.Count == 1) result.Add((owner, slot));
         }
         return result;
     }

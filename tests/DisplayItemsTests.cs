@@ -2,6 +2,7 @@ using Kiln;
 using KilnShaper.Core.Clipboard;
 using KilnShaper.Core.Schematics;
 using KilnShaper.Share;
+using KilnShaper.Operations;
 using KilnShaper.Ops;
 using KilnShaper.Props;
 using KilnShaper.Protocol;
@@ -633,6 +634,132 @@ public sealed class DisplayItemsTests
         Assert.Equal(operation == "cut" ? 0 : 1, props.Pickups.Count);
         Assert.True((await f.Run("undo")).Ok);
         Assert.Equal(new WorldPosition(.25, .25, .25), Assert.Single(props.Live.Values).Position);
+    }
+
+    // A chest with items on a coaster on a floor of blocks, moved six cells to the east, with a history that has the objects too.
+    private static (ClipboardFixture F, PropsBackendFake Props) House()
+    {
+        var (f, props) = Setup(Potion);
+        f.World.CellHistory!.Props = props;
+        props.Journal = f.World.CellHistory;
+        props.Shelves.Kinds.Add(ChestId);
+        props.Live[Coaster] = props.Live[Coaster] with { Position = new(.25, .5, .25) };
+        props.Live[Chest] = PropsFixture.Chair(Chest, new(.25, .75, .25)) with { Template = ChestId, TemplateName = "Prop_Storage_Chest" };
+        props.Shelves.Add(Chest, Food, Potion with { Slot = 13 });
+        props.ItemsIn[Chest] = 2;
+        props.Attached[Chest] = Coaster;
+        // As the game: what stands on nothing goes, with what is in it.
+        props.Transferring = (from, to) => Assert.All(new[] { from, to }, id =>
+            Assert.False(f.World.Cells.GetValueOrDefault(f.World.CellOf(props.Live[id].Position) with { Y = 0 }).IsAir));
+        return (f, props);
+    }
+
+    private static async Task<OperationOutcome> MoveHouse(ClipboardFixture f)
+    {
+        await f.Select(0, 0, 0, 1, 2, 1);
+        return await f.Run("move", "6", "east");
+    }
+
+    private static void Stands(ClipboardFixture f, PropsBackendFake props, int x)
+    {
+        Assert.Equal([new CellPos(x, 0, 0)], f.World.Cells.Where(c => !c.Value.IsAir).Select(c => c.Key));
+        Assert.Equal(2, props.Live.Count);
+        Assert.All(props.Live.Values, p => Assert.Equal(x, f.World.CellOf(p.Position).X));
+        Assert.Equal([Potion], props.Shelves.Holds(props.Live.Values.Single(p => p.Template == CoasterId).Entity));
+        Assert.Equal([Food, Potion with { Slot = 13 }], props.Shelves.Holds(props.Live.Values.Single(p => p.Template == ChestId).Entity));
+    }
+
+    [Fact]
+    public async Task A_moved_full_chest_goes_back_with_one_undo_and_forth_with_one_redo()
+    {
+        var (f, props) = House();
+        var move = await MoveHouse(f);
+        Assert.True(move.Ok, move.Text);
+        Stands(f, props, 6);
+        for (int round = 0; round < 2; round++)
+        {
+            Assert.Single(PickupHistory.List(f.Pipe.StateOf(ClipboardFixture.Player), f.World, false));
+            var undo = await f.Run("undo");
+            Assert.True(undo.Ok, undo.Text);
+            Assert.DoesNotContain("container", undo.Text);
+            Stands(f, props, 0);
+            var redo = await f.Run("redo");
+            Assert.True(redo.Ok, redo.Text);
+            Stands(f, props, 6);
+        }
+        Assert.Equal([Chest, Coaster], props.Moves.Select(m => m.Before.Entity).OrderByDescending(e => e.Value)); // each piece keeps its own item
+    }
+
+    [Fact]
+    public async Task What_a_player_put_into_a_moved_chest_goes_back_with_it()
+    {
+        var (f, props) = House();
+        Assert.True((await MoveHouse(f)).Ok);
+        var chest = props.Live.Values.Single(p => p.Template == ChestId).Entity;
+        props.Shelves.Swap(chest, 7, Food with { Slot = 7 });
+        props.ItemsIn[chest] = 3;
+        var undo = await f.Run("undo");
+        Assert.True(undo.Ok, undo.Text);
+        Assert.Contains(Food with { Slot = 7 }, props.Shelves.Holds(props.Live.Values.Single(p => p.Template == ChestId).Entity));
+    }
+
+    [Theory]
+    [InlineData("cancel while the items go")]
+    [InlineData("a new container falls")]
+    [InlineData("an item is refused")]
+    [InlineData("the old chest stays")]
+    public async Task A_move_that_stops_leaves_everything_as_it_was(string why)
+    {
+        var (f, props) = House();
+        var stands = props.Transferring!;
+        int turns = 0;
+        switch (why)
+        {
+            case "cancel while the items go":
+                props.Transferring = (from, to) => { stands(from, to); if (++turns == 1) f.Pipe.StateOf(ClipboardFixture.Player).Job?.Cancel.Cancel(); };
+                break;
+            case "a new container falls":
+                props.Changing = () => { if (props.Placements.Count == 1) props.Live.Remove(props.Live.Keys.MaxBy(k => k.Value)); };
+                break;
+            case "an item is refused": props.Shelves.Refused.Add(Food.Item); break;
+            default: props.RefuseRemove.Add(Chest); break;
+        }
+        var move = await MoveHouse(f);
+        Assert.False(move.Ok);
+        Stands(f, props, 0);
+        Assert.Empty(PickupHistory.List(f.Pipe.StateOf(ClipboardFixture.Player), f.World, false));
+        Assert.Empty(PickupHistory.List(f.Pipe.StateOf(ClipboardFixture.Player), f.World, true));
+    }
+
+    [Fact]
+    public async Task An_undo_whose_items_find_no_room_changes_nothing_and_says_what_to_do()
+    {
+        var (f, props) = House();
+        Assert.True((await MoveHouse(f)).Ok);
+        props.Shelves.Refused.Add(Food.Item);
+        var undo = await f.Run("undo");
+        Assert.False(undo.Ok);
+        Assert.Contains("Empty the container, then undo again.", undo.Text);
+        Stands(f, props, 6);
+        props.Shelves.Refused.Clear();
+        Assert.True((await f.Run("undo")).Ok);
+        Stands(f, props, 0);
+    }
+
+    [Fact]
+    public async Task A_paste_that_was_moved_can_still_be_undone_whole()
+    {
+        var (f, props) = House();
+        await f.Select(0, 0, 0, 1, 2, 1);
+        Assert.True((await f.Run("copy")).Ok);
+        Assert.True((await f.Run("paste", "at=20,0,0")).Ok);
+        await f.Select(20, 0, 0, 21, 2, 1);
+        var move = await f.Run("move", "6", "east");
+        Assert.True(move.Ok, move.Text);
+        Assert.True((await f.Run("undo")).Ok);
+        var undo = await f.Run("undo");
+        Assert.True(undo.Ok, undo.Text);
+        Stands(f, props, 0);
     }
 
     [Fact]

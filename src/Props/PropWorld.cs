@@ -98,6 +98,10 @@ public interface IPropWorld
     /// can't take the copy away again must not bring the original's item back.</summary>
     void Moved(PlacedProp before, PlacedProp copy) { }
 
+    /// <summary>An undo or redo is about to bring back the object this one stands for (<see cref="Moved"/>), while this one still
+    /// stands: that one gives the item from then on.</summary>
+    void HandOver(PlacedProp prop) { }
+
     /// <summary>A world loot chest whose loot the game hasn't rolled yet: nobody opened it.</summary>
     bool LootWaiting(PlacedProp prop) => false;
 
@@ -486,8 +490,8 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
         var before = source.Slots[slot.Slot];
         var after = target.Slots[slot.Slot];
         if (!after.IsEmpty || Slot(before, slot.Slot) != slot) return false;
-        var moved = await Kiln.Items.MoveChecked(from, before, to, before.Count, after);
-        return moved.Status == ItemsStatus.Done;
+        try { return (await Kiln.Items.MoveChecked(from, before, to, before.Count, after)).Status == ItemsStatus.Done; }
+        catch (Exception e) when (e is KilnUnavailableException or ArgumentException or InvalidOperationException) { return false; }
     }
     public void SitePlaced(EntityId entity) => history.Placed(entity, Get(entity), new BuildOptions { Journal = true });
     public bool LootChestsAvailable => kiln.LootChestsAvailable;
@@ -555,6 +559,7 @@ internal sealed partial class KilnPropWorld(Func<IReadOnlyList<string>> exclusio
     public bool LootWaiting(PlacedProp prop) =>
         PastedChestLoot.Applies(prop.TemplateName, false) && kiln.RollsLoot(prop.Entity) && !history.Rolled(prop);
     public void Moved(PlacedProp before, PlacedProp copy) => history.Moved(before, copy);
+    public void HandOver(PlacedProp prop) => history.HandOver(prop);
     public bool Remove(EntityId entity, BuildOptions options) => TryRemove(entity, options, keepFilled: false) == PropRemoval.Removed;
     public PropRemoval TryRemove(EntityId entity, BuildOptions options, bool keepFilled)
     {

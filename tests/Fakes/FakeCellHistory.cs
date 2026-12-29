@@ -7,7 +7,11 @@ namespace KilnShaper.Tests.Fakes;
 public sealed class FakeCellHistory(FakeWorld world)
 {
     private sealed record Entry(long Id, string Owner, string Label, Dictionary<CellPos, (Voxel Before, Voxel After)> Cells,
-        Dictionary<CellPos, (double Before, double After)> Water);
+        Dictionary<CellPos, (double Before, double After)> Water, List<PlacedProp> Placed, List<PlacedProp> Removed);
+    /// <summary>Opt-in: the objects are journaled too, and undone and redone as Kiln does it: after the cells, a placed one that holds
+    /// items stays, a removed one comes back under a new number.</summary>
+    internal PropsBackendFake? Props { get; set; }
+    private readonly Dictionary<EntityId, EntityId> aliases = [];
     public Dictionary<CellPos, double> Water { get; } = [];
     private readonly Dictionary<BuildOptions, Entry> open = [];
     private readonly List<Entry> undo = [], redo = [];
@@ -15,12 +19,13 @@ public sealed class FakeCellHistory(FakeWorld world)
 
     public Func<long> Begin(BuildOptions options, EditSettings settings)
     {
-        var entry = new Entry(++nextId, settings.Owner, settings.Label, [], []);
+        var entry = new Entry(++nextId, settings.Owner, settings.Label, [], [], [], []);
         open.Add(options, entry);
         return () =>
         {
             foreach (var alias in open.Where(p => ReferenceEquals(p.Value, entry)).Select(p => p.Key).ToArray()) open.Remove(alias);
-            if (!entry.Cells.Values.Any(c => c.Before != c.After) && !entry.Water.Values.Any(c => c.Before != c.After)) return 0;
+            if (!entry.Cells.Values.Any(c => c.Before != c.After) && !entry.Water.Values.Any(c => c.Before != c.After) &&
+                entry.Placed.Count + entry.Removed.Count == 0) return 0;
             redo.RemoveAll(e => e.Owner == entry.Owner);
             // As Kiln: the entry has its id even when no steps are kept and it goes at once.
             undo.Add(entry);
@@ -57,6 +62,17 @@ public sealed class FakeCellHistory(FakeWorld world)
         entry.Cells[p] = (entry.Cells.TryGetValue(p, out var old) ? old.Before : before, after);
     }
 
+    internal void Placed(BuildOptions options, PlacedProp prop)
+    {
+        if (Props is not null && open.TryGetValue(options, out var entry)) entry.Placed.Add(prop);
+    }
+
+    internal void Removed(BuildOptions options, PlacedProp prop)
+    {
+        if (Props is null || !open.TryGetValue(options, out var entry)) return;
+        if (!entry.Placed.Remove(prop)) entry.Removed.Add(prop);
+    }
+
     public void Pour(BuildOptions options, CellPos p, double amount)
     {
         if (!open.TryGetValue(options, out var entry)) throw new InvalidOperationException("The water must join an open terrain entry.");
@@ -67,7 +83,7 @@ public sealed class FakeCellHistory(FakeWorld world)
 
     public IReadOnlyList<HistoryEntry> History(string owner, bool forward = false) =>
         (forward ? redo : undo).Where(e => e.Owner == owner).Reverse()
-            .Select(e => new HistoryEntry(e.Id, e.Label, e.Cells.Count, DateTimeOffset.UnixEpoch)).ToArray();
+            .Select(e => new HistoryEntry(e.Id, e.Label, e.Cells.Count, DateTimeOffset.UnixEpoch) { Objects = e.Placed.Count + e.Removed.Count }).ToArray();
 
     public HistoryStep? Reverse(string owner, bool forward = false, long journalId = 0)
     {
@@ -99,8 +115,26 @@ public sealed class FakeCellHistory(FakeWorld world)
             waterRestored += Math.Abs(after - before);
             waterInverse[p] = (after, before);
         }
-        if (inverse.Count > 0 || waterInverse.Count > 0) to.Add(entry with { Cells = inverse, Water = waterInverse });
-        return new HistoryStep(entry.Id, entry.Label, restored, kept, kept == 0, "") { WaterRestored = waterRestored };
+        List<PlacedProp> back = [], gone = [];
+        string why = "";
+        foreach (var placed in entry.Placed)
+        {
+            var id = placed.Entity;
+            while (Props!.Get(id) is null && aliases.TryGetValue(id, out var renewed)) id = renewed;
+            if (Props.Get(id) is not { } now) continue;
+            if (now != placed with { Entity = id }) why = "a placed prop changed since and was left alone";
+            else if (Props.ItemsInside(id) is not 0) why = "Chest holds items (1 slot)";
+            else if (Props.Live.Remove(id)) gone.Add(now);
+        }
+        foreach (var removed in entry.Removed)
+        {
+            var id = Props!.PutBack(removed);
+            aliases[removed.Entity] = id;
+            back.Add(Props.Live[id]);
+        }
+        if (inverse.Count > 0 || waterInverse.Count > 0 || back.Count + gone.Count > 0)
+            to.Add(entry with { Cells = inverse, Water = waterInverse, Placed = back, Removed = gone });
+        return new HistoryStep(entry.Id, entry.Label, restored, kept, kept == 0 && why.Length == 0, why) { WaterRestored = waterRestored };
     }
 
     public void Forget(string owner)

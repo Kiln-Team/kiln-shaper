@@ -21,7 +21,7 @@ internal sealed class PickupHistory
 
     public static IReadOnlyList<HistoryEntry> List(PlayerShaperState state, IShaperWorld world, bool redo)
     {
-        var list = redo ? world.RedoHistory(state.HistoryOwner) : world.History(state.HistoryOwner);
+        var list = FilledMove.Shown(state, redo ? world.RedoHistory(state.HistoryOwner) : world.History(state.HistoryOwner), redo);
         if (!histories.TryGetValue(state, out var history)) return list;
         var extra = history.entries.Values.Where(e => e.Standalone && e.Redo == redo).Select(e => e.Info);
         var both = list.Concat(extra);
@@ -55,6 +55,7 @@ internal sealed class PickupHistory
         Entry? entry = null;
         if (histories.TryGetValue(ctx.State, out var history)) history.entries.TryGetValue(info.JournalId, out entry);
         var step = entry is { Standalone: true } ? new HistoryStep(info.JournalId, info.Label, 0, 0, true, "")
+            : FilledMove.Find(ctx.State, info.JournalId) is { } move ? await move.ReverseAsync(ctx, redo)
             : redo ? await ctx.World.Redo(ctx.State.HistoryOwner) : await ctx.World.Undo(ctx.State.HistoryOwner);
         if (entry is null || step is null || step.JournalId != info.JournalId || entry.Redo != redo) return step;
         var inverse = new List<Change>();

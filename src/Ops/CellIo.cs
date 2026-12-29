@@ -394,7 +394,7 @@ public static class CellIo
         // entry always stays, however big). An edit about to be put back keeps it until it is.
         void KeepForPutBack()
         {
-            if (keptForPutBack || transaction is not null || ctx.Services is not { Settings: { HistoryEntries: <= 0 } settings }) return;
+            if (keptForPutBack || transaction is not null || objects is { HistoryHeld: true } || ctx.Services is not { Settings: { HistoryEntries: <= 0 } settings }) return;
             if (!(objects?.Failure is not null || broke is not null && objects is { AllOrNothing: true } || ctx.Cancel.IsCancellationRequested && PutsBack())) return;
             world.ConfigureHistory(ctx.Edit.Owner, 1, settings.HistoryCells);
             keptForPutBack = true;
@@ -407,7 +407,7 @@ public static class CellIo
         }
         // Whether a loot chest's copy that couldn't be kept empty is taken away by itself: not when the put-back takes it with the rest.
         // With undo off, an entry closed by a cancel is only still there for an edit that goes back whole.
-        bool ByItself() => !closed || journal == 0 || !keptForPutBack && ctx.Services is { Settings.HistoryEntries: <= 0 };
+        bool ByItself() => !closed || journal == 0 || !keptForPutBack && objects is not { HistoryHeld: true } && ctx.Services is { Settings.HistoryEntries: <= 0 };
         Task<HistoryStep?> Undo() => journal != 0 ? world.UndoEntry(journal) : Task.FromResult<HistoryStep?>(null);
         // Part of the area went away: a cut or move goes back whole, anything else keeps what it wrote.
         void Unloaded()
@@ -467,7 +467,7 @@ public static class CellIo
                                         : group.Options;
                                     if (!undoUnconfirmed(undoOpts, delayed)) unwithdrawnFailure = true;
                                 }
-                                r = ObjectCall.Fail(r.ConfirmationFailure ?? ShaperLocale.In(ctx.Language, "props.failed.empty_copy"));
+                                r = ObjectCall.Fail(ShaperLocale.In(ctx.Language, "props.failed.empty_copy"));
                             }
                         }
                     }
@@ -781,7 +781,6 @@ public readonly record struct ObjectCall(bool Done, string? Failure = null)
 {
     /// <summary>A placement whose tracked component write must succeed before we commit the transaction.</summary>
     internal Task<bool>? Confirmation { get; init; }
-    internal string? ConfirmationFailure { get; init; }
     /// <summary>Withdraws an unconfirmed placement before commit (or when no undo entry exists).</summary>
     internal Func<BuildOptions, bool, bool>? UndoUnconfirmed { get; init; }
     public static ObjectCall Ok => new(true);
@@ -822,6 +821,9 @@ public sealed class EditObjects(IReadOnlyList<Func<BuildOptions, ObjectCall>> ca
     /// cut or move half written leaves the area half moved). A chunk the world refuses
     /// stops it and puts everything back, as a failed object call does; so do an area that unloads and a world that throws.</summary>
     public bool AllOrNothing { get; init; }
+
+    /// <summary>The caller keeps the player's history until it is done with the edit's entry, also with undo off.</summary>
+    internal bool HistoryHeld { get; init; }
 
     /// <summary>How far a move carries its cells (default: not a move). The cells are then written from the end it moves
     /// toward, so every copy stands before its original goes: a move cut off for good (the server stops, which also ends any

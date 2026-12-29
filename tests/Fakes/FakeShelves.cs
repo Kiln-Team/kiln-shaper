@@ -38,6 +38,7 @@ internal sealed class FakeShelves
         if (put is not null) displays[display][slot] = (put, put.Gear is null ? 0 : ++nextEntity);
     }
 
+    public int Count(EntityId display) => displays.TryGetValue(display, out var slots) ? slots.Count : 0;
     public StoredItem[] Holds(EntityId display) => [.. displays[display].Values.Select(v => v.Item)];
     public bool IsDisplay(EntityId entity) { Asks++; return displays.ContainsKey(entity); }
     public IReadOnlyList<StoredItem>? Contents(EntityId entity) { Asks++; return Unreadable.Contains(entity) || !displays.ContainsKey(entity) ? null : Holds(entity); }
@@ -56,9 +57,9 @@ internal sealed class FakeShelves
     }
     public Task<bool> Transfer(EntityId from, EntityId to, StoredSlot expected)
     {
-        if (Slots(from)?.Contains(expected) != true || Refused.Contains(expected.Item) || displays[to].ContainsKey(expected.Slot))
+        if (Slots(from)?.Contains(expected) != true || Refused.Contains(expected.Item) || !displays.TryGetValue(to, out var target) || target.ContainsKey(expected.Slot))
             return Task.FromResult(false);
-        displays[to][expected.Slot] = displays[from][expected.Slot];
+        target[expected.Slot] = displays[from][expected.Slot];
         displays[from].Remove(expected.Slot);
         return Task.FromResult(true);
     }

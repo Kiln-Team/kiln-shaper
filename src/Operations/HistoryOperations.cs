@@ -118,6 +118,11 @@ public abstract class HistoryStepOperation : ShaperOperation
             if (!Forward) await Props.ContainerItems.TakeBackAsync(ctx, next.JournalId);
             HistoryStep? step;
             try { step = await PickupHistory.Reverse(ctx, next, Forward); }
+            catch (TextArgumentException e) // a move whose items can't go back: nothing of it changed
+            {
+                stopped = OperationOutcome.Refused(RefusalCode.WorldRefused, TextArgumentException.Words(e, language));
+                break;
+            }
             catch (Exception e) when (e is BuildException or KilnUnavailableException or TimeoutException or OutOfMemoryException || done.Count > 0)
             {
                 // Kiln stops when part of the area isn't loaded, or when memory runs out. What it put back so far stays, and the change

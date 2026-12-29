@@ -417,9 +417,27 @@ internal sealed class PropsBackendFake : IPropWorld
     public readonly Fakes.FakeShelves Shelves = new();
     public IReadOnlyList<Core.Clipboard.StoredItem>? Contents(EntityId entity) => Shelves.Contents(entity);
     public IReadOnlyList<StoredSlot>? Slots(EntityId entity) => Shelves.Slots(entity);
-    public Task<StoredSlot?> PutItem(EntityId entity, Core.Clipboard.StoredItem item) => Shelves.PutItem(entity, item);
-    public Task<bool> Transfer(EntityId from, EntityId to, StoredSlot slot) => Shelves.Transfer(from, to, slot);
-    public Task<bool> TakeStored(EntityId entity, StoredSlot expected, bool check) => Shelves.TakeStored(entity, expected, check);
+    /// <summary>Set: what is placed and removed goes into the player's undo history.</summary>
+    public Fakes.FakeCellHistory? Journal;
+    /// <summary>Items go from the first object to the second: runs before.</summary>
+    public Action<EntityId, EntityId>? Transferring;
+    /// <summary>The answer to a give, take or transfer comes after this (the game's next step).</summary>
+    public Func<Task>? ItemTurn;
+    private async Task<T> Turned<T>(Func<Task<T>> change, params EntityId[] counted)
+    {
+        if (ItemTurn is { } turn) await turn();
+        var done = await change();
+        foreach (var e in counted) ItemsIn[e] = Shelves.Count(e);
+        return done;
+    }
+    public Task<StoredSlot?> PutItem(EntityId entity, Core.Clipboard.StoredItem item) => Turned(() => Shelves.PutItem(entity, item), entity);
+    public Task<bool> Transfer(EntityId from, EntityId to, StoredSlot slot)
+    {
+        Transferring?.Invoke(from, to);
+        return Turned(() => Shelves.Transfer(from, to, slot), from, to);
+    }
+    public Task<bool> TakeStored(EntityId entity, StoredSlot expected, bool check) =>
+        check ? Turned(() => Shelves.TakeStored(entity, expected, check)) : Turned(() => Shelves.TakeStored(entity, expected, check), entity);
     public bool GearUpgradesAvailable => Shelves.Upgrades;
     public readonly List<LooseObject> Loose = [];
     public IReadOnlyList<LooseObject> LooseItems(CellBox box) => Loose;
@@ -545,6 +563,15 @@ internal sealed class PropsBackendFake : IPropWorld
         var id = new EntityId(next++);
         Live[id] = PropsFixture.Chair(id, p) with { Template = t.Id, TemplateName = t.Name, Rotation = q, ItemId = item == uint.MaxValue ? 0 : item, Scale = new(scale ?? 1) };
         Shelves.Placed(id, t.Id);
+        Journal?.Placed(o, Live[id]);
+        return id;
+    }
+    /// <summary>An undo or redo puts a removed object back, empty.</summary>
+    public EntityId PutBack(PlacedProp prop)
+    {
+        var id = new EntityId(next++);
+        Live[id] = prop with { Entity = id };
+        Shelves.Placed(id, prop.Template);
         return id;
     }
     /// <summary>prop-hands review: entities whose removal Kiln refuses.</summary>
@@ -556,6 +583,7 @@ internal sealed class PropsBackendFake : IPropWorld
         if (RefuseRemove.Contains(e) || Denies(o)) return false;
         Changing?.Invoke();
         Removed.Add(e);
+        if (Live.TryGetValue(e, out var was)) Journal?.Removed(o, was);
         return Live.Remove(e);
     }
     /// <summary>s8-1218: every <see cref="TryRemove"/>, with its keep-filled switch.</summary>

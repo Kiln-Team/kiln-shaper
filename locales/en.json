@@ -3132,6 +3132,9 @@
       "outside_checked": "An object reaches outside the previewed area. Click for a new preview.",
       "special_settings": "An object has special settings. Remove them first, or leave objects out.",
       "container_changed": "The items in a container changed since the preview. Look at a new preview first.",
+      // why a move of containers with items in them stopped; "Everything is back as it was." or the like follows
+      "move_no_room": "A full container can't stand there. Move it to another spot, or empty it first.",
+      "move_stuck": "Some items are in the old container and some in the new one, so both stay. Put the items into one of them and remove the other.",
       // follows a reply
       "mirror_note": "Uneven objects turn to face the other way; their shape can't be mirrored.",
       "too_far": "That reaches too far. Choose a closer point or a smaller area.",
@@ -3249,6 +3252,9 @@
     // undo and redo
     "history_step": {
       "pick": "Pick a change from your history.",
+      // a move of containers with items in them; nothing of it was undone or redone
+      "move_undo_no_room": "This move can't be undone: a container's items can't go back to its old place. Empty the container, then undo again.",
+      "move_redo_no_room": "This move can't be redone: a container's items can't go to its new place. Empty the container, then redo again.",
       "redo_gone": "That change can't be redone any more.",
       "undo_gone": "That change isn't in your history any more.",
       // the player made or undid something between the preview of "Undo back to here" and making it

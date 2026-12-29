@@ -149,6 +149,14 @@ internal sealed class PropHistory(IPropHistoryHost host)
         else _ = TakeItem(copy); // its item was given already, and the world hadn't taken it off the original yet
     }
 
+    /// <summary><paramref name="prop"/> still stands and gives the item, but the object it stands for is about to come back: that one
+    /// gets it.</summary>
+    public void HandOver(PlacedProp prop)
+    {
+        if (host.Get(prop.Entity) == prop && standing.TryGetValue(prop.Entity, out var stands) && stands.Piece.Holder == prop.Entity)
+            stands.Piece.Holder = EntityId.None;
+    }
+
     /// <summary>An undo or a redo ended: <paramref name="placed"/> are the objects it put back (their new ids),
     /// <paramref name="removed"/> the ones it took away and <paramref name="label"/> Kiln's name for it.</summary>
     public void Reversed(BuildEditKind kind, string? label, IReadOnlyList<EntityId> placed, IReadOnlyList<EntityId> removed)

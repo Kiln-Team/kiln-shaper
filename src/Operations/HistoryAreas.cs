@@ -91,6 +91,7 @@ internal sealed class HistoryAreas
     public void Settle(PlayerShaperState state, IShaperWorld world)
     {
         var history = PickupHistory.List(state, world, false);
+        FilledMove.Settle(state, world);
         PickupHistory.Settle(state, world, open.Count > 0 && history.Any(e => !byEntry.ContainsKey(e.JournalId)));
         Part[]? noted = null;
         if (open.Count > 1) ForgetIdleDab(); // a lone one made no entry; if there is a new one all the same, its area is all anybody knows
@@ -112,7 +113,7 @@ internal sealed class HistoryAreas
         if (!byEntry.TryGetValue(journalId, out var parts) || parts.Length == 0) return null;
         if (!ctx.Grant.Props && parts.Any(p => (p.Traits & OperationTraits.Props) != 0))
             return OperationOutcome.Refused(RefusalCode.NoProps, ShaperLocale.In(ctx.Language, "errors.no_props"));
-        var handles = redo ? null : Props.ContainerItems.ForUndo(ctx, journalId);
+        var handles = Ops.FilledMove.Find(ctx.State, journalId)?.Handles(redo) ?? (redo ? null : Props.ContainerItems.ForUndo(ctx, journalId));
         var left = new Stack<(int From, int To)>([(0, parts.Length)]);
         while (left.TryPop(out var range) && !ctx.Cancel.IsCancellationRequested)
         {
