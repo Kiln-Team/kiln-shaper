@@ -820,6 +820,7 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
         copy = null;
         temporarySet = false;
         previews.Clear();
+        previewRefused = false;
         // What the last world still owed an answer, and a preview Enter would have sent to the next world.
         staged.Drop();
         modeRequests.Clear();

@@ -318,7 +318,7 @@ public sealed class BrushOperation : ShaperOperation
             if (!BrushAim.TryParseRay(rayText, out var origin, out var direction))
             { refusal = OperationOutcome.Refused(RefusalCode.BadArguments, ShaperLocale.In(ctx.Language, "ops.brush.bad_ray")); return false; }
             if (ctx.Args.Get(BrushAim.LiftKey) is { } liftText &&
-                (!int.TryParse(liftText, NumberStyles.Integer, CultureInfo.InvariantCulture, out lift) || Math.Abs(lift) > BrushAim.MaxLift))
+                (!int.TryParse(liftText, NumberStyles.Integer, CultureInfo.InvariantCulture, out lift) || lift is < -BrushAim.MaxLift or > BrushAim.MaxLift))
             { refusal = OperationOutcome.Refused(RefusalCode.BadArguments, ShaperLocale.In(ctx.Language, "ops.brush.bad_lift", BrushAim.MaxLift)); return false; }
             // The view ray starts at the player's camera, a few metres from where the server has them.
             if (!WithinReach(ctx, origin, MaxRayOffsetMetres, out refusal, rayOrigin: true)) return false;
@@ -355,6 +355,8 @@ public sealed class BrushOperation : ShaperOperation
                 double half = ctx.World.CellSize / 2;
                 rayDistance = Distance(origin, new WorldPosition(corner.X + half, corner.Y + half - lift * ctx.World.CellSize, corner.Z + half));
             }
+            else if (ctx.Args.TryGetDouble(BrushAim.PlanDistanceKey, out double distance, -1) && distance >= 0)
+                rayDistance = distance; // Plan View already picked this cell. Reach is still checked at the cell.
         }
         else if (ctx.Args.Positional(0) is not null) return true;
         else if (ctx.Selection is { } selection)

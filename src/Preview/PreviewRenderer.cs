@@ -74,15 +74,16 @@ public sealed class PreviewRenderer(IPreviewFaceBackend backend, Func<long>? clo
         /// <summary>Shows or hides the batch; true when the faces have to be drawn another way.</summary>
         public bool NeedsDrawing(bool hide, long now)
         {
+            if (released) return false;
             if (ended) return true;
             if (hide != hidden) batch!.Hide(hidden = hide);
             if (now >= checkAt)
             {
                 checkAt = now + LiveCheckMs;
-                ended = !batch!.Live && !released;
+                ended = !batch!.Live;
                 gpuFallback = !ended && !released && batch!.GpuFailed;
             }
-            return ended || gpuFallback;
+            return !released && (ended || gpuFallback);
         }
 
         public void Release()
@@ -120,6 +121,9 @@ public sealed class PreviewRenderer(IPreviewFaceBackend backend, Func<long>? clo
     {
         Clear(); Id = id;
     }
+    /// <summary>An identical renewal keeps the batches. Only late colours of this new request may join them.</summary>
+    internal void Renew(uint id) => Id = id;
+    internal bool HasBox => box is not null;
     public void ShowBox(WorldPosition min, WorldPosition max, Color colour) => box = new(min, max, colour);
     public bool Add(ShaperPreview preview)
     {

@@ -100,6 +100,34 @@ public sealed class HandRenewalTests
     });
 
     [Fact]
+    public void A_renewed_box_reports_missing_faces_and_accepts_its_own_late_shape() => Run(r =>
+    {
+        uint Renew(int faces)
+        {
+            r.Pass(ShaperPanel.RenewAfterMs + 500);
+            var again = r.Session.Sent[^1];
+            Assert.True(Automatic(again));
+            var data = new ShaperArgs().Set("preview.token", $"renewed-{again.Id}").Set("cells", 16).Set("faces", faces)
+                .Set(ShaperPreviewKeys.Marker, "box").Set(ShaperPreviewKeys.X, 1d).Set(ShaperPreviewKeys.Y, 1d).Set(ShaperPreviewKeys.Z, 1d)
+                .Set(ShaperPreviewKeys.SizeX, 2d).Set(ShaperPreviewKeys.SizeY, 2d).Set(ShaperPreviewKeys.SizeZ, 2d);
+            r.Session.Answer(again.Id, data: data);
+            r.Panel.Tick();
+            return again.Id;
+        }
+        Renew(0);
+        Assert.DoesNotContain("only its box", r.Panel.Message);
+        uint old = Renew(6);
+        Assert.Contains("only its box", r.Panel.Message);
+        uint latest = Renew(6); // same empty picture, new request
+        r.Session.Surface(old, 6);
+        r.Panel.Tick();
+        Assert.Contains("only its box", r.Panel.Message);
+        r.Session.Surface(latest, 6);
+        r.Panel.Tick();
+        Assert.Equal("16 cells. Nothing is made yet.", r.Panel.Message);
+    });
+
+    [Fact]
     public void A_world_that_changed_shows_its_new_preview_and_never_makes_the_old_one() => Run(r =>
     {
         r.Pass(ShaperPanel.RenewAfterMs + 500);

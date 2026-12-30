@@ -280,6 +280,13 @@ public static class ProposedSurface
         CancellationToken cancel = default, IReadOnlyList<BuildSurfaceFace>? removedObjects = null)
     {
         var result = new Dictionary<PreviewKind, (List<BuildSurfaceFace>, int)>();
+        // A post can start in the ground being removed. Counting a red side twice can put even an unthinned
+        // surface over Kiln's six faces per cell. Keep just the post faces WalkFaces won't already emit.
+        if (plan.Removed > 0 && removedObjects is { Count: > 0 })
+        {
+            bool Removed(CellPos cell) => plan.TryGet(cell, out var change) && change.Kind == PreviewKind.Removed;
+            removedObjects = [.. removedObjects.Where(f => !Removed(f.Cell) || Removed(f.Cell + Offsets[(int)f.Direction]))];
+        }
         int markers = removedObjects?.Count ?? 0;
         if (plan.Count == 0 && markers == 0) return result;
         var totals = new long[4];
@@ -324,8 +331,15 @@ public static class ProposedSurface
     public static void AddRemoved(Dictionary<PreviewKind, List<BuildSurfaceFace>> faces, IReadOnlyList<BuildSurfaceFace>? removedObjects)
     {
         if (removedObjects is not { Count: > 0 }) return;
-        if (!faces.TryGetValue(PreviewKind.Removed, out var list)) faces[PreviewKind.Removed] = list = [];
-        list.AddRange(removedObjects);
+        if (!faces.TryGetValue(PreviewKind.Removed, out var list))
+        {
+            faces[PreviewKind.Removed] = [.. removedObjects];
+            return;
+        }
+        var extra = removedObjects.Select(f => (f.Cell, f.Direction)).ToHashSet();
+        foreach (var face in list) extra.Remove((face.Cell, face.Direction));
+        foreach (var face in removedObjects)
+            if (extra.Remove((face.Cell, face.Direction))) list.Add(face);
     }
 
     /// <summary>The K3 class code for a cell (building ids 128–255, terrain 1–127, else air).</summary>

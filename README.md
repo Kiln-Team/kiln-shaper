@@ -94,9 +94,8 @@ and 4 times the size) join the game's hammer.</td>
 <tr>
 <td valign="top"><b>Undo and history.</b> Every change to the ground, blocks, water and objects is one step in your own
 history. Undo it, redo it, or go back to any earlier change in the History card.</td>
-<td valign="top"><b>Kept or temporary.</b> Changes stay in the world. Choose <b>Temporary</b> in Settings and a change
-to the ground, blocks or water goes away at the next area reset or restart (inside a base or kept area, at a restart):
-good for trying things out or for an event.</td>
+<td valign="top"><b>Kept or temporary.</b> Choose <b>Temporary</b> in Settings to try things out until the next area
+reset or restart. Inside a base or kept area, ground and blocks go back at restart, but the game may save water.</td>
 </tr>
 </table>
 
@@ -597,7 +596,7 @@ have** (or type `leaveout=yes`) to skip missing items. You still need all the bl
 | `kiln-shaper-server.json` | Does | Default |
 |---|---|---|
 | `requireMaterials` / `adminsBuildFree` | Survival building / admins don't pay | `false` |
-| `temporaryByDefault` | New changes go at the next area reset or restart (inside a base or kept area, at a restart) | `false` |
+| `temporaryByDefault` | New changes go at the next area reset or restart. Inside a base or kept area, ground and blocks go back at restart, but water may stay | `false` |
 | `allowPastedChestLoot` | Copies of the world's loot chests may roll fresh loot | `false` |
 | `historyEntries` / `historyCells` | Undo steps and cells kept per player. The newest change always stays undoable; 0 entries turns undo off | 64 / 25,165,824 |
 | `editMsPerTick` | Server time one big change may use each tick, in milliseconds (0.25 to 50); all big changes running at once share at most four times this | 2 |
@@ -693,7 +692,7 @@ Kiln Shaper page: who may use Shaper, each group's tier, the limits, tool tuning
 - **History is per session.** It is gone when the server restarts or when you leave.
 - **Survival building turns undo and redo off.** So does a server with `historyEntries` 0.
 - **Undoing water** takes back the water that is still where it was put, and says so when some has flowed away.
-- **Temporary water** inside bases and kept areas stays anyway, because the game saves it.
+- **Temporary water** inside bases and kept areas can stay because the game saves water there.
 - **Kept changes outside bases** show as extra Flame Altars in the game's world list. That's how the save keeps them; they
   aren't real altars. Settings lists what the save keeps, and **Release** lets one of yours go back to how the game made
   it at the next area reset or restart, whichever comes first (unless a base covers it). Areas of other mods show for

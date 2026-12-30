@@ -50,7 +50,7 @@ public sealed class ShaperServerSettings
     public bool AdminsBuildFree { get; set; }
 
     /// <summary>New edits are temporary unless the player switches them to kept.</summary>
-    [Comment("Edits are temporary (gone at the next area reset or restart) unless the player switches them to kept. Default: kept.")]
+    [Comment("Edits are temporary unless the player switches them to kept. They go at the next area reset or restart. Inside a base or kept area, ground and blocks go back at restart, but water may stay. Default: kept.")]
     public bool TemporaryByDefault { get; set; }
 
     /// <summary>Undo steps kept per player.</summary>

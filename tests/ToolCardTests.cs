@@ -481,6 +481,20 @@ public sealed class ToolCardTests
     }
 
     [Fact]
+    public void A_selection_box_drawn_by_the_panel_also_warns_when_the_shape_is_missing()
+    {
+        using var r = new Rig();
+        Assert.True(r.Panel.Choose("fill", "fill.walls"));
+        var preview = r.Rest();
+        r.Session.Answer(preview.Id, data: new ShaperArgs().Set("cells", 16).Set("faces", 40));
+        r.Panel.Tick();
+        Assert.Contains("only its box", r.Panel.Message);
+        r.Session.Surface(preview.Id, 40);
+        r.Panel.Tick();
+        Assert.Equal("16 cells. Nothing is made yet.", r.Panel.Message);
+    }
+
+    [Fact]
     public void A_box_without_its_shape_does_not_look_like_a_whole_preview()
     {
         using var r = new Rig();

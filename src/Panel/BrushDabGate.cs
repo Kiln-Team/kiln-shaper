@@ -84,7 +84,8 @@ internal sealed class BrushDabGate(IShaperSession inner, Func<long> clock, Actio
         lock (gate)
         {
             if (r.Id != onItsWay || onItsWay == 0) return;
-            if (inFlightStroke != 0 && r.Data?.Get(BrushAim.StoppedKey) == "1") stoppedStroke = inFlightStroke;
+            if (inFlightStroke != 0 && end?.GetLong(BrushAim.StrokeKey) != inFlightStroke && r.Data?.Get(BrushAim.StoppedKey) == "1")
+                stoppedStroke = inFlightStroke;
             Stop();
         }
         if (r.Code != RefusalCode.Busy) refused?.Invoke(r);

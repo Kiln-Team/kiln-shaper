@@ -55,6 +55,9 @@ public sealed record ShaperTarget(
     /// or <see cref="Ray"/> is unavailable.</summary>
     public CellPos? SolidCell { get; init; }
 
+    /// <summary>Metres from Plan View's camera to the pick, before the ray is shortened for sampling.</summary>
+    internal double? PlanDistance { get; init; }
+
     /// <summary>Where the aim met the ground or a building, in metres; null when only the cell is known.</summary>
     public WorldPosition? SurfacePoint { get; init; }
 
@@ -70,7 +73,7 @@ public sealed record ShaperTarget(
 
     /// <summary>Builds a tool click from this target; null when <see cref="IsAvailable"/> is false.</summary>
     public ShaperToolClick? ToToolClick(KeyMods mods = KeyMods.None, bool repeat = false) =>
-        IsAvailable ? new ShaperToolClick(Cell, InAir, mods, repeat) { Ray = Ray } : null;
+        IsAvailable ? new ShaperToolClick(Cell, InAir, mods, repeat) { Ray = Ray, PlanDistance = PlanDistance } : null;
 
     /// <summary>Represents an unavailable target with an optional player-facing reason.</summary>
     public static ShaperTarget Unavailable(string? reason = null, bool drawsOwnMarker = false) =>

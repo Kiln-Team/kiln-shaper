@@ -4,6 +4,7 @@ using KilnShaper.Client;
 using KilnShaper.Operations;
 using KilnShaper.Ops;
 using KilnShaper.Panel;
+using KilnShaper.PlanView;
 using KilnShaper.Protocol;
 using KilnShaper.Server;
 using KilnShaper.Tests.Fakes;
@@ -352,11 +353,13 @@ public sealed class BrushAimTests
             Assert.True((await Dab("kind=dig", "size=2", "stroke=50", "ray=" + along)).Ok);
 
         // A hologram preview at a far spot never trips or alters a running Dig stroke.
-        for (int z = 120; z <= 122; z++) world.Cells[new(0, 0, z)] = Voxel.Of(5, 255);
-        var previewArgs = new ShaperArgs().Set("kind", "dig").Set("size", "2").Set("stroke", "50").Set("ray", along);
+        for (int z = 120; z <= 122; z++) world.Cells[new(6, 0, z)] = Voxel.Of(5, 255);
+        string pastTunnel = Ray(3.25, 0.25, 0.25, 3.25, 0.25, 80);
+        var previewArgs = new ShaperArgs().Set("kind", "dig").Set("size", "2").Set("stroke", "50").Set("ray", pastTunnel);
         var preview = await pipeline.Submit(new ShaperCaller(Root, "tester"),
             new ShaperRequest(++nextId, "brush", null, previewArgs, RequestFlags.Preview, 72));
         Assert.True(preview.Ok, preview.Text);
+        Assert.Equal(new CellPos(6, 0, 120), preview.Data?.GetCell(BrushAim.LandedKey));
         // The real stroke still digs at the tunnel front.
         Assert.True((await Dab("kind=dig", "size=2", "stroke=50", "ray=" + along)).Ok);
 
@@ -370,15 +373,53 @@ public sealed class BrushAimTests
     }
 
     [Fact]
-    public async Task A_lifted_dig_the_server_can_no_longer_follow_is_not_a_gap()
+    public async Task Held_dig_in_plan_view_stops_at_a_drop_even_when_zoomed_far_out()
+    {
+        var session = new PanelSessionTests.Session();
+        var tool = Tool(session, "dig");
+        var ray = new CameraPickRay(new(.25, 200, .25), new(0, -1, 0), .1, 500, 1, 1);
+        async Task<OperationOutcome> Dig(int y, bool repeat)
+        {
+            var solid = new CellPos(0, y, 0);
+            var outside = new CellPos(0, y + 1, 0);
+            world.Cells[solid] = Voxel.Of(5, 255);
+            var target = new PlanTargetSnapshot(PlanTargetKind.OutsideFace, PlanBlockReason.None, null, outside, solid, outside,
+                new(.25, (y + 1) * .5, .25), Vector3.UnitY, ray, null, default, 1, 1);
+            var click = target.ToShaperTarget().ToToolClick(repeat: repeat)!.Value;
+            tool.Primary(SessionFallbackPlanActionSink.AdjustForBrush(tool, click, isBrushOverheadSafe: true));
+            var sent = session.Sent[^1];
+            Assert.False(sent.Args.Has(BrushAim.RayKey)); // the server checks reach at the chosen cell
+            Assert.Equal(solid, sent.Args.GetCell("at"));
+            return await pipeline.Submit(new ShaperCaller(Root, "tester"), new ShaperRequest(sent.Id, sent.Op, null, sent.Args, sent.Flags, sent.Seed));
+        }
+        Assert.True((await Dig(80, false)).Ok);
+        Assert.True((await Dig(78, true)).Ok);
+        var stopped = await Dig(20, true);
+        Assert.Equal("1", stopped.Data?.Get(BrushAim.StoppedKey));
+        Assert.Equal(255, world.Cells[new(0, 20, 0)].Fill);
+    }
+
+    [Fact]
+    public async Task A_lift_outside_the_brush_range_is_a_bad_argument_even_at_the_smallest_integer()
+    {
+        var result = await Dab("kind=dig", "stroke=42", "lift=-2147483648", "at=0,0,20", "ray=0,0,0,0,0,1");
+        Assert.Equal(RefusalCode.BadArguments, result.Code);
+        Assert.Empty(world.Rays);
+    }
+
+    [Theory]
+    [InlineData(60)]
+    [InlineData(-60)]
+    public async Task A_lifted_dig_the_server_can_no_longer_follow_is_not_a_gap(int lift)
     {
         world.Cells[new(0, 0, 20)] = Voxel.Of(5, 255);
         string along = Ray(0.25, 0.25, 0.25, 0.25, 0.25, 60);
-        // The game's own cell comes with the lift in it: 60 cells up, 30 m.
-        Assert.Null((await Dab("kind=dig", "size=2", "stroke=70", "lift=60", "at=0,60,20", "ray=" + along)).Data?.Get(BrushAim.StoppedKey));
+        // The game's own cell includes the lift, 30 m up or down.
+        Task<OperationOutcome> At(int z) => Dab("kind=dig", "size=2", "stroke=70", $"lift={lift}", $"at=0,{lift},{z}", "ray=" + along);
+        Assert.Null((await At(20)).Data?.Get(BrushAim.StoppedKey));
         world.RaysKnown = false;
-        Assert.Null((await Dab("kind=dig", "size=2", "stroke=70", "lift=60", "at=0,60,20", "ray=" + along)).Data?.Get(BrushAim.StoppedKey));
-        var far = await Dab("kind=dig", "size=2", "stroke=70", "lift=60", "at=0,60,80", "ray=" + along);
+        Assert.Null((await At(20)).Data?.Get(BrushAim.StoppedKey));
+        var far = await At(80);
         Assert.Equal("1", far.Data?.Get(BrushAim.StoppedKey));
     }
 
@@ -408,6 +449,19 @@ public sealed class BrushAimTests
             Assert.Equal([BrushAim.NothingHit], toasts);
         }
         finally { kiln.Run(client.Dispose); }
+    }
+
+    [Fact]
+    public void A_release_queued_before_the_gap_reply_also_clears_the_stopped_stroke()
+    {
+        var session = new PanelSessionTests.Session();
+        using var gate = new BrushDabGate(session, () => 0, null);
+        var args = Settings("dig").Set(BrushAim.StrokeKey, 42).Set("at", "0,0,20");
+        uint id = gate.Send("brush", args);
+        gate.Send("brush", new ShaperArgs().Set(BrushAim.EndKey, "1").Set(BrushAim.StrokeKey, 42));
+        session.RefuseAs(id, "brush", RefusalCode.Nothing, BrushAim.DigGap, new ShaperArgs().Set(BrushAim.StoppedKey, "1"));
+        Assert.Equal("1", session.Sent[^1].Args.Get(BrushAim.EndKey));
+        Assert.NotEqual(0u, gate.Send("brush", args));
     }
 
     [Fact]

@@ -20,6 +20,9 @@ public static class BrushAim
     /// <summary>The view ray: <c>ray=x,y,z,dx,dy,dz</c> (world metres, then a direction).</summary>
     public const string RayKey = "ray";
 
+    /// <summary>Plan View's pick distance in metres. Only used to stop a held Dig, never to place a dab or grant reach.</summary>
+    internal const string PlanDistanceKey = "plan.distance";
+
     /// <summary>The press a dab belongs to (its repeats share it): a whole number above 0.</summary>
     public const string StrokeKey = "stroke";
 

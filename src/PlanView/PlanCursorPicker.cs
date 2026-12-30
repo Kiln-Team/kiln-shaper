@@ -71,9 +71,11 @@ public sealed record PlanTargetSnapshot(
         // reaches the exact same surface even when the overhead camera is zoomed 200+ m up.
         // Reach is still strictly enforced on the target cell from the player's actual character position on the server.
         var rayOrigin = ray.Origin;
+        double? planDistance = null;
         if (HitPoint is { } hit)
         {
             double dist = (hit.X - ray.Origin.X) * ray.Direction.X + (hit.Y - ray.Origin.Y) * ray.Direction.Y + (hit.Z - ray.Origin.Z) * ray.Direction.Z;
+            planDistance = dist; // Dig needs the original distance even when both rays get shortened to 64 m.
             if (dist > 96.0)
             {
                 double pull = Math.Max(ray.NearMetres, dist - 64.0);
@@ -87,6 +89,7 @@ public sealed record PlanTargetSnapshot(
         return new ShaperTarget(Cell, inAir, aimRay, kind, DrawsOwnMarker: true, UnavailableReason: Reason)
         {
             SolidCell = SolidCell,
+            PlanDistance = planDistance,
         };
     }
 

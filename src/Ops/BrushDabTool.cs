@@ -118,6 +118,8 @@ public sealed class BrushDabTool : IShaperTool, KilnShaper.Preview.IAimLookTool
             args.Set("center", at).Set("at", at);
         }
         if (click.Ray is { } ray) args.Set(BrushAim.RayKey, BrushAim.FormatRay(ray.Origin, ray.Direction));
+        else if (click.PlanDistance is { } distance && string.Equals(parameters.GetValueOrDefault("kind"), "dig", StringComparison.OrdinalIgnoreCase))
+            args.Set(BrushAim.PlanDistanceKey, distance);
         if (lift != 0) args.Set(BrushAim.LiftKey, lift);
         args.Set(BrushAim.StrokeKey, stroke);
         return args;

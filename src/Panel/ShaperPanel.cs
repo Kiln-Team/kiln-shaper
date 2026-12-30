@@ -366,8 +366,9 @@ public sealed partial class ShaperPanel : IShaperPanel
     }
     private void ReceivePreview(ShaperPreview p) => incoming.Enqueue(() =>
     {
-        if (ReadRenewed(p) || State.Phase is not (PreviewPhase.Loading or PreviewPhase.Ready) || p.Id != State.PreviewId) return;
-        string? before = State.Phase == PreviewPhase.Ready ? ReadyLine() : null; // null: no answer yet
+        // The tool keeps its original preview id, but after a renewal the renderer belongs to the new answer.
+        if (ReadRenewed(p) || State.Phase is not (PreviewPhase.Loading or PreviewPhase.Ready) || p.Id != renderer.Id) return;
+        string? before = State.Phase == PreviewPhase.Ready && BoxOnly ? ReadyLine() : null;
         if (renderer.Add(p))
         {
             surfaceReceived = true; pictureAt = Clock(); TryReady();

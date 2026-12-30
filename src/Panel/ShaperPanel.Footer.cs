@@ -227,12 +227,15 @@ public sealed partial class ShaperPanel
 
     private void NoteReady(ShaperResult r) => readyFacts = new(r.Data.GetLong("cells"), r.Data.GetLong("props"), ChestWords(r.Text, r.Data), r.Data.GetLong("faces"));
 
+    // The box can be the server's marker or the panel's own outline of a selection.
+    private bool BoxOnly => readyFacts.Faces > 0 && renderer.FaceCount == 0 && (renderer.HasBox || Marker?.Kind == Preview.PreviewMarkerKind.Box);
+
     /// <summary>"784 cells. Nothing is made yet." and, after it, what stays or stands outside a base.</summary>
     private string ReadyLine()
     {
         string counted = ReadyLine(readyFacts.Cells, readyFacts.Objects) ?? ShaperLocale.Get("panel.strip.state.ready");
         // The box alone must not look like a whole preview: the shape was sent, and none of it could be read.
-        string box = readyFacts.Faces > 0 && !surfaceReceived && Marker is not null ? " " + ShaperLocale.Get("panel.footer.box_only") : "";
+        string box = BoxOnly ? " " + ShaperLocale.Get("panel.footer.box_only") : "";
         return counted + box + AfterFirstSentence(readyFacts.Said);
     }
 

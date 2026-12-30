@@ -335,7 +335,7 @@
       "saving_heading": "Saving your changes",
       "kept": "Kept",
       "temporary": "Temporary",
-      "temporary_note": "Your changes go back at the next area reset or restart (inside a base or kept area, at a restart).",
+      "temporary_note": "Changes go back at the next area reset or restart. Inside a base or kept area, ground and blocks go back at restart, but water may stay.",
       "kept_note": "Your changes stay after area resets and restarts. Placed objects outside a base don't: the game removes them.",
       "default_note": "This is the default for your next edits. It doesn't change edits you already made.",
       "undo_heading": "Undo",
@@ -502,8 +502,8 @@
       "mask_all": "Every material",
       "mask_ground": "Ground only",
       "mask_blocks": "Blocks only",
-      "temporary_note": "Your changes are temporary: gone at the next reset or restart (Settings).",
-      "temporary_once": "Temporary: gone at reset or restart",
+      "temporary_note": "Temporary changes can go at the next area reset or restart (Settings).",
+      "temporary_once": "Temporary for this change",
       "include_protected": "Include protected objects and zones",
       // under that switch: it is for one change only
       "include_protected_once": "Turns off after each change.",
@@ -1999,7 +1999,7 @@
     "still_there": "There's still {0} here: it flowed back meanwhile. Drain again to take that too.",
     "poured": "Water: {0} in {1}. Water flows, so some may spread past the area. {2}",
     // follows a water edit's sentence when edits are temporary
-    "temporary": "It's temporary: gone at the next reset or restart, except inside bases and kept areas, where the game saves water anyway.",
+    "temporary": "It's temporary. Water goes back at the next area reset or restart, except inside bases and kept areas, where the game may save it.",
     "pos_not_a_cell": "pos= must be a cell: x,y,z.",
     "where_are_you": "Kiln Shaper can't tell where you are right now. Try again in a moment.",
     "past_edge": "That's past the edge of the world.",

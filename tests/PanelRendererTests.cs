@@ -13,7 +13,8 @@ public sealed class PanelRendererTests
         public int LiveReads, HideCalls;
         public Action? Reading;
         public bool Live { get { LiveReads++; Reading?.Invoke(); return live && !Disposed; } set => live = value; }
-        public bool GpuFailed { get; set; }
+        public Action? ReadingGpu;
+        public bool GpuFailed { get { ReadingGpu?.Invoke(); return field; } set; }
         public WorldFace[] Faces => faces;
         public WorldFaceOptions Options => options;
         public bool Disposed, Hidden = options.Hidden;
@@ -213,5 +214,16 @@ public sealed class PanelRendererTests
         backend.Batches[0].GpuFailed = false;
         now += PreviewRenderer.LiveCheckMs;
         Assert.Equal(0, Drawn(r));
+    }
+
+    [Fact] public void A_preview_dropped_during_the_GPU_check_is_not_drawn_by_hand()
+    {
+        var backend = new Backend();
+        using var r = new PreviewRenderer(backend);
+        r.Begin(1); r.Add(Layer());
+        backend.Batches[0].GpuFailed = true;
+        backend.Batches[0].ReadingGpu = r.Clear;
+        Assert.Equal(0, Drawn(r));
+        Assert.True(backend.Batches[0].Disposed);
     }
 }

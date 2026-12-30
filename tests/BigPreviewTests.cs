@@ -75,6 +75,26 @@ public sealed class BigPreviewTests
     }
 
     [Fact]
+    public void A_removed_object_and_the_ground_at_its_foot_share_the_same_red_faces()
+    {
+        var at = new CellPos(1, 2, 3);
+        var markers = ProposedSurface.ObjectMarkers([at]);
+        using var plan = KernelPlan.From([new KilnShaper.Core.CellChange(new(1, 2, 3), CoreCell.Of(5), CoreCell.Air)], new(1, 2, 3, 1, 1, 1));
+        var thinned = ProposedSurface.Thinned(plan, 50_000, TestContext.Current.CancellationToken, markers);
+        var batch = ProposedSurface.Build(thinned, 9, .5, default);
+        var errors = new List<string>();
+        var got = Assemble(batch, errors);
+        Assert.Empty(errors);
+        var red = got[PreviewKind.Removed];
+        Assert.Equal(markers.Count + 1, red.Faces.Count); // only the ground's top isn't on the post already
+        Assert.False(red.Thinned);
+        Assert.Equal(red.Faces.Count, red.Faces.DistinctBy(f => (f.Cell, f.Direction)).Count());
+        var sparse = ProposedSurface.Faces(new Dictionary<CellPos, PlannedCell> { [at] = new(CoreCell.Of(5), CoreCell.Air) });
+        ProposedSurface.AddRemoved(sparse, markers);
+        Assert.Equal(sparse[PreviewKind.Removed], red.Faces);
+    }
+
+    [Fact]
     public void Small_colours_never_push_a_preview_over_its_limit()
     {
         Assert.Equal([49_998, 1, 1, 0], ProposedSurface.Keep([300_000, 2, 2, 0], 50_000));
@@ -116,7 +136,7 @@ public sealed class BigPreviewTests
     }
 
     [Fact]
-    public void A_page_that_cannot_be_read_is_in_the_log_once()
+    public void A_page_that_cannot_be_read_is_in_the_log_once_per_session()
     {
         using var kiln = new KilnHarness();
         var config = kiln.Run(() => Config.Register<ShaperClientSettings>(ConfigKind.Client, "big-preview"));
@@ -124,8 +144,14 @@ public sealed class BigPreviewTests
         var client = kiln.Run(() => new ShaperClient(null!, new Transport(), config) { Say = _ => { }, WarnLine = said.Add, Post = a => a() });
         try
         {
-            for (int page = 0; page < 3; page++) client.OnPreview(new ShaperPreviewPage(1, page, 3, .5, default, PreviewKind.Added, [1, 2, 3]));
-            Assert.Contains("preview", Assert.Single(said));
+            for (int world = 0; world < 2; world++)
+            {
+                kiln.Run(client.OnReady);
+                client.OnWelcome(new(ShaperProtocol.Version, new PanelSessionTests.Session().Grant, .5));
+                said.Clear();
+                for (int page = 0; page < 3; page++) client.OnPreview(new ShaperPreviewPage(1, page, 3, .5, default, PreviewKind.Added, [1, 2, 3]));
+                Assert.Contains("preview", Assert.Single(said));
+            }
         }
         finally { kiln.Run(client.Dispose); }
     }

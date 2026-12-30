@@ -138,8 +138,12 @@ public sealed partial class ShaperPanel
         renewal = null; enterFor = 0;
         var marker = PreviewMarker.Read(r.Data);
         var site = SitePreviewState.Parse(r.Data, cellSize, origin);
-        bool same = marker == Marker && Same(site, SitePreview) && renderer.Shows(colours), waited = WaitsForGround;
-        if (!same)
+        // Identical empty boxes can mean either no shape was sent or the sent shape didn't arrive.
+        bool waited = WaitsForGround;
+        bool same = marker == Marker && Same(site, SitePreview) && renderer.Shows(colours) &&
+            (colours.Count > 0 || readyFacts.Faces == r.Data.GetLong("faces"));
+        if (same) renderer.Renew(r.Id);
+        else
         {
             renderer.Begin(r.Id);
             foreach (var colour in colours)
