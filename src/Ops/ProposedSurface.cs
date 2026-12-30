@@ -66,11 +66,13 @@ public static class ProposedSurface
     public static Dictionary<PreviewKind, (List<BuildSurfaceFace> Faces, int Total)> Thin(
         Dictionary<PreviewKind, List<BuildSurfaceFace>> faces, int budget)
     {
-        long total = faces.Values.Sum(f => (long)f.Count);
+        var totals = new long[4];
+        foreach (var (kind, list) in faces) totals[(int)kind] = list.Count;
+        var keeps = Keep(totals, budget);
         var result = new Dictionary<PreviewKind, (List<BuildSurfaceFace>, int)>();
         foreach (var (kind, list) in faces)
         {
-            int keep = total <= budget ? list.Count : (int)Math.Max(1, list.Count * (long)budget / total);
+            int keep = (int)keeps[(int)kind];
             if (keep >= list.Count)
             {
                 result[kind] = (list, list.Count);
@@ -247,11 +249,23 @@ public static class ProposedSurface
     /// <summary>How many faces of each colour <see cref="Thin"/> keeps for these totals.</summary>
     internal static long[] Keep(ReadOnlySpan<long> totals, int budget)
     {
+        var keep = new long[4];
+        if (budget <= 0) return keep;
         long total = 0;
         foreach (long n in totals) total += n;
-        var keep = new long[4];
         for (int k = 0; k < 4; k++)
             keep[k] = totals[k] == 0 ? 0 : total <= budget ? totals[k] : Math.Min(totals[k], Math.Max(1, totals[k] * budget / total));
+        // The one face every small colour gets comes out of the biggest: a player's game drops the colour that goes over the limit.
+        long over = -budget;
+        foreach (long n in keep) over += n;
+        while (total > budget && over > 0)
+        {
+            int big = Array.IndexOf(keep, keep.Max());
+            if (keep[big] <= 0) break;
+            long take = Math.Min(over, keep[big]);
+            keep[big] -= take;
+            over -= take;
+        }
         return keep;
     }
 

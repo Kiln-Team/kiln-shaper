@@ -78,6 +78,8 @@ public sealed class BrushOperation : ShaperOperation
         if (IsEnd(ctx.Request))
         {
             long stroke = BrushStrokeHistory.StrokeOf(ctx.Request);
+            if (!ctx.PreviewOnly && stroke != 0 && ctx.State.Extra.TryGetValue(DigKey, out var held) && held is DigStroke ds && ds.Stroke == stroke)
+                ctx.State.Extra.Remove(DigKey);
             return Task.FromResult(ctx.PreviewOnly || stroke == 0
                 ? OperationOutcome.Refused(RefusalCode.BadArguments, ShaperLocale.In(ctx.Language, "ops.brush.release_needs_stroke"))
                 : OperationOutcome.Done(ShaperLocale.In(ctx.Language, "ops.brush.stroke_finished"), journal: BrushStrokeHistory.Finish(ctx.State, stroke)));
@@ -229,7 +231,12 @@ public sealed class BrushOperation : ShaperOperation
     private static readonly ConditionalWeakTable<OperationContext, Target> targets = [];
     private sealed record Target(CellBox? Box, int? FlattenY, CellPos? Front); // Front: the cell in front of the face the view ray met
     private sealed record FlattenStroke(long Stroke, int Y);
+    private sealed record DigStroke(long Stroke, double Distance, bool Stopped);
     private const string FlattenKey = "brush.flatten";
+    private const string DigKey = "brush.dig";
+
+    private static OperationOutcome DigStopped(string? language) =>
+        OperationOutcome.Refused(RefusalCode.Nothing, BrushAim.DigGapIn(language)) with { Data = new ShaperArgs().Set(BrushAim.StoppedKey, "1") };
 
     private static bool TryTarget(OperationContext ctx, BrushSettings settings, out CellBox? box, out int? flattenY, out OperationOutcome? refusal)
     {
@@ -239,7 +246,15 @@ public sealed class BrushOperation : ShaperOperation
             (box, flattenY) = (known.Box, known.FlattenY);
             return true;
         }
-        if (!TryCentre(ctx, settings, out var found, out var front, out bool aimed, out refusal))
+        bool hasStroke = ctx.Args.TryGetLong(BrushAim.StrokeKey, out long stroke) && stroke > 0;
+        bool digGuard = settings.Kind == BrushKind.Dig && !ctx.PreviewOnly && hasStroke;
+        if (digGuard && ctx.State.Extra.TryGetValue(DigKey, out var d) && d is DigStroke held && held.Stroke == stroke && held.Stopped)
+        {
+            (box, flattenY) = (null, null);
+            refusal = DigStopped(ctx.Language);
+            return false;
+        }
+        if (!TryCentre(ctx, settings, out var found, out var front, out bool aimed, out double? rayDistance, out refusal))
         {
             (box, flattenY) = (null, null);
             return false;
@@ -251,7 +266,7 @@ public sealed class BrushOperation : ShaperOperation
                 return false;
             // Flatten keeps the first landing's height for a whole stroke, unless the height was typed (y=). A preview reads a
             // stroke's height but never sets one.
-            if (settings.Kind == BrushKind.Flatten && settings.FlattenY is null && ctx.Args.TryGetLong(BrushAim.StrokeKey, out long stroke) && stroke != 0)
+            if (settings.Kind == BrushKind.Flatten && settings.FlattenY is null && hasStroke)
             {
                 if (ctx.State.Extra.TryGetValue(FlattenKey, out var o) && o is FlattenStroke f && f.Stroke == stroke) flattenY = f.Y;
                 else
@@ -270,6 +285,18 @@ public sealed class BrushOperation : ShaperOperation
             if ((long)center.X - extent - 1 < int.MinValue || (long)center.Y - extent - 1 < int.MinValue || (long)center.Z - extent - 1 < int.MinValue ||
                 (long)center.X + extent + 2 > int.MaxValue || (long)center.Y + extent + 2 > int.MaxValue || (long)center.Z + extent + 2 > int.MaxValue)
             { refusal = OperationOutcome.Refused(RefusalCode.BadArguments, ShaperLocale.In(ctx.Language, "ops.brush.outside_world")); return false; }
+            // Held Dig stops when the ray breaks through onto something much farther behind; pressing again starts a new stroke.
+            if (digGuard && rayDistance is { } dist)
+            {
+                if (ctx.State.Extra.TryGetValue(DigKey, out var prevObj) && prevObj is DigStroke prev && prev.Stroke == stroke &&
+                    dist - prev.Distance > BrushAim.DigJumpLimit(settings.Radius, ctx.World.CellSize))
+                {
+                    ctx.State.Extra[DigKey] = prev with { Stopped = true };
+                    refusal = DigStopped(ctx.Language);
+                    return false;
+                }
+                ctx.State.Extra[DigKey] = new DigStroke(stroke, dist, Stopped: false);
+            }
             box = new CellBox(center.X - extent, center.Y - extent, center.Z - extent, extent * 2 + 1, extent * 2 + 1, extent * 2 + 1);
         }
         targets.AddOrUpdate(ctx, new Target(box, flattenY, front));
@@ -278,11 +305,13 @@ public sealed class BrushOperation : ShaperOperation
 
     /// <summary>The dab's centre: where the view ray lands (<see cref="BrushAim"/>), else a typed or crosshair cell, else the
     /// selection's middle; null for a typed command that sets the brush up.</summary>
-    private static bool TryCentre(OperationContext ctx, BrushSettings settings, out CellPos? center, out CellPos? front, out bool aimed, out OperationOutcome? refusal)
+    private static bool TryCentre(OperationContext ctx, BrushSettings settings, out CellPos? center, out CellPos? front, out bool aimed,
+        out double? rayDistance, out OperationOutcome? refusal)
     {
-        center = front = null; refusal = null;
+        center = front = null; refusal = null; rayDistance = null;
         aimed = ctx.Args.Has(BrushAim.RayKey) || ctx.Args.Has("at") || ctx.Args.Has("center");
         string? at = ctx.Args.Get("center") ?? ctx.Args.Get("at");
+        WorldPosition? rayOrigin = null;
         if (ctx.Args.Get(BrushAim.RayKey) is { } rayText)
         {
             if (!BrushAim.TryParseRay(rayText, out var origin, out var direction))
@@ -293,6 +322,7 @@ public sealed class BrushOperation : ShaperOperation
             { refusal = OperationOutcome.Refused(RefusalCode.BadArguments, ShaperLocale.In(ctx.Language, "ops.brush.bad_lift", BrushAim.MaxLift)); return false; }
             // The view ray starts at the player's camera, a few metres from where the server has them.
             if (!WithinReach(ctx, origin, MaxRayOffsetMetres, out refusal, rayOrigin: true)) return false;
+            rayOrigin = origin;
             double reach = BrushAim.ReachMetres;
             var answer = ctx.World.CastRay(origin, new WorldPosition(origin.X + direction.X * reach, origin.Y + direction.Y * reach, origin.Z + direction.Z * reach));
             if (answer.Known && answer.Hit is null)
@@ -306,6 +336,7 @@ public sealed class BrushOperation : ShaperOperation
                 { refusal = OperationOutcome.Refused(RefusalCode.BadArguments, ShaperLocale.In(ctx.Language, "ops.brush.outside_world")); return false; }
                 center = new CellPos(c.X, (int)y, c.Z);
                 front = outside;
+                rayDistance = Distance(origin, hit);
                 return true;
             }
             // The server can't follow the ray here now: the crosshair's own ground cell, when the client had one.
@@ -317,6 +348,12 @@ public sealed class BrushOperation : ShaperOperation
             if (!ShaperArgs.TryParseCell(at, out var cell))
             { refusal = OperationOutcome.Refused(RefusalCode.BadArguments, ShaperLocale.In(ctx.Language, "ops.brush.bad_at")); return false; }
             center = cell;
+            if (rayOrigin is { } origin)
+            {
+                var corner = ctx.World.CornerOf(cell);
+                double half = ctx.World.CellSize / 2;
+                rayDistance = Distance(origin, new WorldPosition(corner.X + half, corner.Y + half, corner.Z + half));
+            }
         }
         else if (ctx.Args.Positional(0) is not null) return true;
         else if (ctx.Selection is { } selection)
@@ -327,6 +364,12 @@ public sealed class BrushOperation : ShaperOperation
         else
         { refusal = OperationOutcome.Refused(RefusalCode.NoSelection, ShaperLocale.In(ctx.Language, "ops.brush.preview_needs_spot")); return false; }
         return true;
+    }
+
+    private static double Distance(WorldPosition a, WorldPosition b)
+    {
+        double dx = b.X - a.X, dy = b.Y - a.Y, dz = b.Z - a.Z;
+        return Math.Sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     /// <summary>review (s8-1218): the answer for a size whose dab can't be worked on in one piece (one array's worth of cells).</summary>

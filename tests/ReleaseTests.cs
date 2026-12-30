@@ -8,13 +8,13 @@ public sealed class ReleaseTests
     private static string Root => TuningTests.FindRoot();
 
     [Fact]
-    public void Shaper_is_version_1_16_0_and_needs_Kiln_33_7()
+    public void Shaper_is_version_1_16_1_and_needs_Kiln_33_43()
     {
         string project = File.ReadAllText(Path.Combine(Root, "KilnShaper.csproj"));
-        Assert.Contains("<Version>1.16.0</Version>", project);
-        // The model measurement API needs Kiln 33.7.
-        Assert.Contains("<ShaperMinKiln>0.2.0-dev.33.7</ShaperMinKiln>", project);
-        Assert.Equal(new Version(1, 16, 0, 0), typeof(Server.ShaperServer).Assembly.GetName().Version);
+        Assert.Contains("<Version>1.16.1</Version>", project);
+        // Kept areas and removed trees outside a base survive area resets from Kiln 33.43 on.
+        Assert.Contains("<ShaperMinKiln>0.2.0-dev.33.43</ShaperMinKiln>", project);
+        Assert.Equal(new Version(1, 16, 1, 0), typeof(Server.ShaperServer).Assembly.GetName().Version);
         var manifests = Directory.GetFiles(Path.Combine(Root, "bin"), "kiln.mod.json", SearchOption.AllDirectories);
         Assert.NotEmpty(manifests);
         foreach (var built in manifests)
@@ -30,26 +30,26 @@ public sealed class ReleaseTests
             var writes = root.GetProperty("writes").EnumerateArray().Select(x => x.GetString()).ToArray();
             Assert.Contains("CurrentTransform", writes);
             Assert.Contains("RandomLootContainer", writes);
-            Assert.Equal("1.16.0", root.GetProperty("version").GetString());
-            Assert.Equal(">=0.2.0-dev.33.7", root.GetProperty("dependencies").GetProperty("kiln").GetString());
+            Assert.Equal("1.16.1", root.GetProperty("version").GetString());
+            Assert.Equal(">=0.2.0-dev.33.43", root.GetProperty("dependencies").GetProperty("kiln").GetString());
         }
         // The newest released entry (an "## Unreleased" section for what is merged but not shipped may sit above it).
-        Assert.StartsWith("## 1.16.0", File.ReadAllLines(Path.Combine(Root, "CHANGELOG.md"))
+        Assert.StartsWith("## 1.16.1", File.ReadAllLines(Path.Combine(Root, "CHANGELOG.md"))
             .First(l => l.StartsWith("## ", StringComparison.Ordinal) && !l.StartsWith("## Unreleased", StringComparison.Ordinal)));
     }
 
     [Fact]
-    public void It_builds_from_Kiln_33_7_s_public_SDK_feed_with_every_call_compiled_in()
+    public void It_builds_from_Kiln_33_43_s_public_SDK_feed_with_every_call_compiled_in()
     {
         string config = File.ReadAllText(Path.Combine(Root, "nuget.config"));
-        Assert.Contains("https://frostdev.io/kiln/downloads/0.2.0-dev.33.7/sdk/feed/index.json", config);
+        Assert.Contains("https://frostdev.io/kiln/downloads/0.2.0-dev.33.43/sdk/feed/index.json", config);
         string project = File.ReadAllText(Path.Combine(Root, "KilnShaper.csproj"));
-        Assert.Contains("<Project Sdk=\"Kiln.Sdk/0.2.0-dev.33.7\">", project);
+        Assert.Contains("<Project Sdk=\"Kiln.Sdk/0.2.0-dev.33.43\">", project);
         // One SDK, one code: a version switch that is off leaves a feature out without a word.
         Assert.DoesNotContain("DefineConstants", project);
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(Root, "src"), "*.cs", SearchOption.AllDirectories)
             .Where(f => File.ReadAllText(f).Contains("#if KILN_", StringComparison.Ordinal)).Select(Path.GetFileName));
-        Assert.Contains("Include=\"Kiln.TestKit\" Version=\"0.2.0-dev.33.7\"",
+        Assert.Contains("Include=\"Kiln.TestKit\" Version=\"0.2.0-dev.33.43\"",
             File.ReadAllText(Path.Combine(Root, "tests", "KilnShaper.Tests.csproj")));
     }
 

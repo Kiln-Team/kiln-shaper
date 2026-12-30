@@ -176,6 +176,17 @@ public abstract class HistoryStepOperation : ShaperOperation
         if (done.Count < count) text += " " + ShaperLocale.In(language, "ops.history_step.stopped_after", done.Count, count);
         var data = new ShaperArgs().Set("steps", done.Count).Set("cells", restored).Set("kept", kept);
         foreach (var (key, value) in stopped?.Data?.Items ?? []) data.Set(key, value); // the next step is the one that was stopped
+        if (ctx.Services is not null)
+        {
+            string entry = done.Count == 1
+                ? $"{HistoryName(ctx, done[0].JournalId, done[0].Label)} #{done[0].JournalId}"
+                : $"{done.Count} changes, to #{done[^1].JournalId}";
+            string why = string.Join("; ", done.Where(s => !string.IsNullOrWhiteSpace(s.Reason)).Select(s => s.Reason).Distinct());
+            string status = done.All(s => s.Complete) ? "" : ", incomplete";
+            string stopNote = stopped is not null ? $", stopped at {done.Count}/{count}: {stopped.Code}" : "";
+            string whyNote = why.Length > 0 ? $" ({why})" : "";
+            ctx.Services.Log($"Kiln Shaper: {Id} from {ctx.Caller.Name} ({entry}): {restored} cells back, {kept} left{status}{stopNote}{whyNote}.");
+        }
         return OperationOutcome.Done(text, restored, done[^1].JournalId, data);
     }
 

@@ -192,7 +192,7 @@ public sealed class BrushAimTests
 
     private static ShaperArgs Settings(string kind) => new ShaperArgs().Set("kind", kind).Set("radius", 2).Set("strength", .5).Set("pattern", "9");
 
-    private static BrushDabTool Tool(PanelSessionTests.Session session, string kind) =>
+    private static BrushDabTool Tool(IShaperSession session, string kind) =>
         new(session, new PanelDraft("brush", Parameters: Settings(kind).Items.ToDictionary()));
 
     [Fact]
@@ -294,5 +294,116 @@ public sealed class BrushAimTests
         Assert.False(hint.Show("Aim at the ground to brush.", 1400)); // still the same held stroke
         Assert.True(hint.Show("Aim at the ground to brush.", 3000));  // a quiet gap: a new stroke
         Assert.True(hint.Show("Something else.", 3100));
+    }
+
+    [Fact]
+    public async Task Held_dig_stops_when_the_next_thing_behind_is_much_farther_away()
+    {
+        // A foreground wall at z = 20..22 (10..11 m) and a tower far behind at z = 80..86 (40..43 m).
+        for (int z = 20; z <= 22; z++)
+        for (int x = -2; x <= 2; x++)
+        for (int y = -2; y <= 2; y++)
+            world.Cells[new(x, y, z)] = Voxel.Of(5, 255);
+        for (int z = 80; z <= 86; z++)
+        for (int x = -2; x <= 2; x++)
+        for (int y = -2; y <= 2; y++)
+            world.Cells[new(x, y, z)] = Voxel.Of(9, 255);
+        string along = Ray(0.25, 0.25, 0.25, 0.25, 0.25, 60);
+        string sky = Ray(0.25, 0.25, 0.25, 0.25, 50, 0.25);
+
+        // Dab 1 hits the wall at 10 m and clears it (radius 2 = 1 m -> cells z=18..22).
+        var first = await Dab("kind=dig", "size=2", "stroke=42", "ray=" + along);
+        Assert.True(first.Ok, first.Text);
+        // An intermediate sky miss keeps the stroke's distance, so sweeping back onto the tower still stops.
+        var miss = await Dab("kind=dig", "size=2", "stroke=42", "ray=" + sky);
+        Assert.Equal(RefusalCode.Nothing, miss.Code);
+        Assert.Null(miss.Data?.Get(BrushAim.StoppedKey));
+        // Dab 2's ray now reaches the tower at 40 m (+30 m > limit 7 m): stops without touching the tower.
+        var stopped = await Dab("kind=dig", "size=2", "stroke=42", "ray=" + along);
+        Assert.False(stopped.Ok);
+        Assert.Equal(RefusalCode.Nothing, stopped.Code);
+        Assert.Equal("1", stopped.Data?.Get(BrushAim.StoppedKey));
+        Assert.Equal(BrushAim.DigGap, stopped.Text);
+        Assert.Equal(255, world.Cells[new(0, 0, 80)].Fill);
+        // Further repeats of the same stroke are also stopped, even if aimed closer again.
+        world.Cells[new(0, 0, 20)] = Voxel.Of(5, 255);
+        var again = await Dab("kind=dig", "size=2", "stroke=42", "ray=" + along);
+        Assert.False(again.Ok);
+        Assert.Equal("1", again.Data?.Get(BrushAim.StoppedKey));
+        Assert.Equal(255, world.Cells[new(0, 0, 20)].Fill);
+        // Releasing and pressing again (a new stroke) digs the tower normally.
+        world.Cells.Remove(new(0, 0, 20));
+        Assert.True((await Dab("stroke.end=1", "stroke=42")).Ok);
+        var fresh = await Dab("kind=dig", "size=2", "stroke=43", "ray=" + along);
+        Assert.True(fresh.Ok, fresh.Text);
+        Assert.Equal(0, world.Cells.GetValueOrDefault(new(0, 0, 80)).Fill);
+    }
+
+    [Fact]
+    public async Task Held_dig_tunnels_smoothly_and_previews_or_other_brushes_are_not_stopped()
+    {
+        // Continuous solid rock from z = 20 to z = 60 (10 m to 30 m): tunneling advances ~1-2 m per dab.
+        for (int z = 20; z <= 60; z++)
+        for (int x = -3; x <= 3; x++)
+        for (int y = -3; y <= 3; y++)
+            world.Cells[new(x, y, z)] = Voxel.Of(5, 255);
+        string along = Ray(0.25, 0.25, 0.25, 0.25, 0.25, 60);
+        for (int step = 0; step < 5; step++)
+            Assert.True((await Dab("kind=dig", "size=2", "stroke=50", "ray=" + along)).Ok);
+
+        // A hologram preview at a far spot never trips or alters a running Dig stroke.
+        for (int z = 120; z <= 122; z++) world.Cells[new(0, 0, z)] = Voxel.Of(5, 255);
+        var previewArgs = new ShaperArgs().Set("kind", "dig").Set("size", "2").Set("stroke", "50").Set("ray", along);
+        var preview = await pipeline.Submit(new ShaperCaller(Root, "tester"),
+            new ShaperRequest(++nextId, "brush", null, previewArgs, RequestFlags.Preview, 72));
+        Assert.True(preview.Ok, preview.Text);
+        // The real stroke still digs at the tunnel front.
+        Assert.True((await Dab("kind=dig", "size=2", "stroke=50", "ray=" + along)).Ok);
+
+        // Other brushes (e.g. Paint) are not stopped by a distance jump.
+        world.Cells.Clear();
+        world.Cells[new(0, 0, 20)] = Voxel.Of(5, 255);
+        world.Cells[new(0, 0, 100)] = Voxel.Of(5, 255);
+        Assert.True((await Dab("kind=paint", "size=1", "material=9", "stroke=60", "ray=" + along)).Ok);
+        world.Cells.Remove(new(0, 0, 20));
+        Assert.True((await Dab("kind=paint", "size=1", "material=9", "stroke=60", "ray=" + along)).Ok);
+    }
+
+    [Fact]
+    public void Brush_gate_stops_sending_repeats_after_a_dig_gap_until_release()
+    {
+        var session = new PanelSessionTests.Session();
+        long now = 1000;
+        var refused = new List<ShaperRefusal>();
+        using var gate = new BrushDabGate(session, () => now, refused.Add);
+        var tool = Tool(gate, "dig");
+        var click = new ShaperToolClick(new CellPos(0, 0, 0), false, KeyMods.None, false);
+
+        tool.Primary(click);
+        Assert.Single(session.Sent);
+        long stroke = session.Sent[0].Args.GetLong(BrushAim.StrokeKey);
+        session.Answer(session.Sent[0].Id);
+
+        // Second dab of the same stroke comes back stopped at a gap.
+        tool.Primary(click with { Repeat = true });
+        Assert.Equal(2, session.Sent.Count);
+        session.RefuseAs(session.Sent[1].Id, "brush", RefusalCode.Nothing, BrushAim.DigGap,
+            new ShaperArgs().Set(BrushAim.StoppedKey, "1"));
+        Assert.Single(refused);
+
+        // Further repeats while still held send nothing.
+        tool.Primary(click with { Repeat = true });
+        tool.Primary(click with { Repeat = true });
+        Assert.Equal(2, session.Sent.Count);
+
+        // Release still closes the stroke, and the next press starts a fresh stroke that sends normally.
+        tool.Released();
+        Assert.Equal(3, session.Sent.Count);
+        Assert.Equal("1", session.Sent[2].Args.Get(BrushAim.EndKey));
+        Assert.Equal(stroke, session.Sent[2].Args.GetLong(BrushAim.StrokeKey));
+
+        tool.Primary(click);
+        Assert.Equal(4, session.Sent.Count);
+        Assert.NotEqual(stroke, session.Sent[3].Args.GetLong(BrushAim.StrokeKey));
     }
 }

@@ -88,6 +88,38 @@ public class UndoObjectWordsTests
         Assert.Null(UndoObjectWords.SentenceIn(null, "some water had flowed or drained away since, or could not be restored"));
     }
 
+    [Fact]
+    public async Task Undo_and_redo_write_one_summary_line_to_the_log()
+    {
+        var logs = new List<string>();
+        var world = new FakeWorld
+        {
+            NextUndo = new HistoryStep(9, "Paste", 40, 2, false, "2 cells changed since and were left alone"),
+        };
+        world.HistoryList.Clear();
+        world.HistoryList.Add(new(9, "Paste", 40, DateTimeOffset.UnixEpoch));
+        world.RedoList.Add(new(9, "Paste", 40, DateTimeOffset.UnixEpoch));
+        var perms = new FakePermissions();
+        var settings = new ShaperServerSettings();
+        var registry = new OperationRegistry();
+        var services = new ShaperServices(world, new FakeGuard(), new FakeLocator(), () => settings, registry, log: logs.Add);
+        registry.Discover(services);
+        ShaperStubs.RegisterMissing(registry);
+        var root = new EntityId(5);
+        perms.Grant(root, ShaperNodes.Admin);
+        var pipe = new RequestPipeline(services, new ShaperPolicy(perms, () => settings), new FakeReplies());
+
+        Assert.True((await pipe.Submit(new ShaperCaller(root, "builder"), new ShaperRequest(1, "undo", null, new ShaperArgs(), RequestFlags.Preview, 1))).Ok);
+        Assert.Empty(logs); // a preview logs nothing
+
+        Assert.True((await pipe.Submit(new ShaperCaller(root, "builder"), new ShaperRequest(2, "undo", null, new ShaperArgs(), RequestFlags.None, 1))).Ok);
+        world.NextUndo = new HistoryStep(9, "Paste", 40, 0, true, "");
+        Assert.True((await pipe.Submit(new ShaperCaller(root, "builder"), new ShaperRequest(3, "redo", null, new ShaperArgs(), RequestFlags.None, 1))).Ok);
+        Assert.Equal(2, logs.Count);
+        Assert.Contains("undo from builder (Paste #9): 40 cells back, 2 left, incomplete (2 cells changed since and were left alone).", logs[0]);
+        Assert.Contains("redo from builder (Paste #9): 40 cells back, 0 left.", logs[1]);
+    }
+
     private static async Task<string> Undo(string reason, long kept, bool complete = false)
     {
         var world = new FakeWorld { NextUndo = new HistoryStep(9, "Paste", 40, kept, complete, reason) };

@@ -26,6 +26,22 @@ public static class BrushAim
     /// <summary>A brush release, sent after its final dab's reply: closes that stroke's undo entry without shaping.</summary>
     public const string EndKey = "stroke.end";
 
+    /// <summary>In a refusal's data: a held Dig stopped because what lies behind is much farther away (<c>"1"</c>).</summary>
+    public const string StoppedKey = "stroke.stopped";
+
+    /// <summary>Empty distance beyond the brush's own radius, in metres, that stops a held Dig stroke.</summary>
+    public const double DigGapMetres = 6;
+
+    /// <summary>How much farther along the view ray a held Dig may jump in one dab before stopping, in metres: one brush
+    /// radius (what one dab can carve forward) plus <see cref="DigGapMetres"/> of open space.</summary>
+    public static double DigJumpLimit(double radiusCells, double cellSize) => Math.Max(0, radiusCells) * cellSize + DigGapMetres;
+
+    /// <summary>The answer when a held Dig stops at a big gap.</summary>
+    public static string DigGap => DigGapIn(ShaperLocale.English);
+
+    /// <summary><see cref="DigGap"/> in <paramref name="language"/> (the player's).</summary>
+    public static string DigGapIn(string? language) => ShaperLocale.In(language, "ops.brush.dig_gap");
+
     /// <summary>Cells to move a landed dab up (or down, negative): Q and the wheel.</summary>
     public const string LiftKey = "lift";
 

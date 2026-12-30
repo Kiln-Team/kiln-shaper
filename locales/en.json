@@ -335,8 +335,8 @@
       "saving_heading": "Saving your changes",
       "kept": "Kept",
       "temporary": "Temporary",
-      "temporary_note": "Your changes are gone after the next server restart.",
-      "kept_note": "Your changes stay after a restart. Objects outside a base don't: the game removes them.",
+      "temporary_note": "Your changes go back at the next area reset or restart (inside a base or kept area, at a restart).",
+      "kept_note": "Your changes stay after area resets and restarts. Placed objects outside a base don't: the game removes them.",
       "default_note": "This is the default for your next edits. It doesn't change edits you already made.",
       "undo_heading": "Undo",
       "undo_note": "The server keeps your newest {0:N0} undo steps. They are gone when you leave or the server restarts, even for kept changes.",
@@ -502,8 +502,8 @@
       "mask_all": "Every material",
       "mask_ground": "Ground only",
       "mask_blocks": "Blocks only",
-      "temporary_note": "Your changes are temporary: gone at the next restart (Settings).",
-      "temporary_once": "Temporary: gone at the next restart",
+      "temporary_note": "Your changes are temporary: gone at the next reset or restart (Settings).",
+      "temporary_once": "Temporary: gone at reset or restart",
       "include_protected": "Include protected objects and zones",
       // under that switch: it is for one change only
       "include_protected_once": "Turns off after each change.",
@@ -1999,7 +1999,7 @@
     "still_there": "There's still {0} here: it flowed back meanwhile. Drain again to take that too.",
     "poured": "Water: {0} in {1}. Water flows, so some may spread past the area. {2}",
     // follows a water edit's sentence when edits are temporary
-    "temporary": "It's temporary: gone after a restart, except inside bases and kept areas, where the game saves water anyway.",
+    "temporary": "It's temporary: gone at the next reset or restart, except inside bases and kept areas, where the game saves water anyway.",
     "pos_not_a_cell": "pos= must be a cell: x,y,z.",
     "where_are_you": "Kiln Shaper can't tell where you are right now. Try again in a moment.",
     "past_edge": "That's past the edge of the world.",
@@ -2184,6 +2184,7 @@
       "too_big_for_one_dab": "That brush is too big to shape in one piece. Use a smaller size.",
       "too_far": "That's too far away to brush.",
       "nothing_hit": "Aim at the ground to brush.",
+      "dig_gap": "Dig stopped: what is behind is much farther away. Press again to dig there.",
       "bad_kind": "Pick Raise, Dig, Smooth, Paint, Level or Swap material for the brush.",
       // firm, fading and soft are typed as they are
       "bad_edge": "Pick a brush edge: firm, fading or soft.",
@@ -2577,12 +2578,12 @@
       // a typed number the player hasn't been shown yet; /sh kept is typed as it is
       "look_first": "The numbers change when people build. Type /sh kept first, then release the area by the number you see there.",
       "not_yours": "Someone else's edits keep that area. Ask an admin to release it.",
-      "confirm": "Release this kept area? The ground there goes back to how the game made it at the next restart.",
+      "confirm": "Release this kept area? The ground there goes back to how the game made it at the next area reset or restart.",
       // a label on the area in the world
       "marker": "Release kept area",
       // canceled, or the world closed, after part of the areas in the selection were released
-      "stopped": "Stopped partway. What was already released stays released: the ground there goes back to how the game made it at the next restart.",
-      "done": "Released. The ground there goes back to how the game made it at the next restart, unless a base covers it. Digging and building there is no longer kept either."
+      "stopped": "Stopped partway. What was already released stays released: the ground there goes back to how the game made it at the next area reset or restart.",
+      "done": "Released. The ground there goes back to how the game made it at the next area reset or restart, unless a base covers it. Digging and building there is no longer kept either."
     },
     "replace": {
       "name": "Replace",

@@ -17,7 +17,7 @@ internal sealed class BrushDabGate(IShaperSession inner, Func<long> clock, Actio
     public const long LostAfterMs = 5000;
     private readonly object gate = new();
     private uint onItsWay;
-    private long sentAt;
+    private long sentAt, inFlightStroke, stoppedStroke;
     private bool listening, disposed;
     internal bool Pending { get { lock (gate) return onItsWay != 0; } }
     private ShaperArgs? end;
@@ -49,10 +49,13 @@ internal sealed class BrushDabGate(IShaperSession inner, Func<long> clock, Actio
             if (disposed) return 0;
             if (op == "brush" && args?.Get(BrushAim.EndKey) == "1")
             {
+                if (args.TryGetLong(BrushAim.StrokeKey, out long endStroke) && endStroke == stoppedStroke) stoppedStroke = 0;
                 // The release can precede the last dab's answer. Keep the listener until it can send the end in order.
                 if (onItsWay != 0) { end = args; return 0; }
                 return inner.Send(op, args, flags, selection, seed);
             }
+            long stroke = op == "brush" && args is not null && args.TryGetLong(BrushAim.StrokeKey, out long s) && s > 0 ? s : 0;
+            if (stroke != 0 && stroke == stoppedStroke) return 0;
             // Swap material before its "Change" material is picked: the server would turn every dab down, naming a typed
             // command's argument. Say what the card says instead, and send nothing.
             if (op == "brush" && args?.Get(ShaperToolIds.Kind) == "replace" && string.IsNullOrEmpty(args.Get(ShaperToolIds.From)))
@@ -63,7 +66,7 @@ internal sealed class BrushDabGate(IShaperSession inner, Func<long> clock, Actio
             if (Waiting) return 0;
             if (onItsWay != 0) Stop(); // a timed-out dab: send its queued end before starting another stroke
             uint id = inner.Send(op, args, flags, selection, seed);
-            onItsWay = id; sentAt = clock();
+            onItsWay = id; sentAt = clock(); inFlightStroke = stroke;
             if (id != 0 && !listening)
             {
                 inner.Result += Answered; inner.Refusal += Refused; listening = true;
@@ -81,6 +84,7 @@ internal sealed class BrushDabGate(IShaperSession inner, Func<long> clock, Actio
         lock (gate)
         {
             if (r.Id != onItsWay || onItsWay == 0) return;
+            if (inFlightStroke != 0 && r.Data?.Get(BrushAim.StoppedKey) == "1") stoppedStroke = inFlightStroke;
             Stop();
         }
         if (r.Code != RefusalCode.Busy) refused?.Invoke(r);
@@ -89,7 +93,7 @@ internal sealed class BrushDabGate(IShaperSession inner, Func<long> clock, Actio
     /// <summary>Nothing on its way: stop listening, so a put-away brush leaves no handler on the session.</summary>
     private void Stop()
     {
-        onItsWay = 0;
+        onItsWay = 0; inFlightStroke = 0;
         if (!listening) return;
         inner.Result -= Answered; inner.Refusal -= Refused; listening = false;
         if (end is { } released)
@@ -109,6 +113,7 @@ internal sealed class BrushDabGate(IShaperSession inner, Func<long> clock, Actio
             if (disposed) return;
             disposed = true;
             afterDab = null;
+            stoppedStroke = 0;
             // No client ticks remain to wait for the answer. Cancel before flushing the queued release, so an
             // unfinished dab cannot open a transaction later, after its release has already been handled.
             if (onItsWay != 0 && inner.Connected) inner.Cancel(onItsWay);

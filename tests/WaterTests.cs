@@ -319,9 +319,9 @@ public sealed class WaterTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "KilnShaper.csproj"))) dir = dir.Parent;
         Assert.NotNull(dir);
         string project = File.ReadAllText(Path.Combine(dir!.FullName, "KilnShaper.csproj"));
-        // 1.4.0 ships as a .kiln package (Context.Files, Kiln 32.23): one minimum, 32.23.
-        Assert.Equal("0.2.0-dev.33.7", ShaperKilnVersion.Minimum);
-        Assert.Contains("<ShaperMinKiln>0.2.0-dev.33.7</ShaperMinKiln>", project);
+        // 1.16.1 needs Kiln 33.43 so kept changes and removed trees survive area resets.
+        Assert.Equal("0.2.0-dev.33.43", ShaperKilnVersion.Minimum);
+        Assert.Contains("<ShaperMinKiln>0.2.0-dev.33.43</ShaperMinKiln>", project);
         Assert.Contains("<KilnDependency Include=\"kiln\" Version=\"&gt;=$(ShaperMinKiln)\" />", project);
         Assert.Equal(1, project.Split("<KilnDependency Include=\"kiln\"").Length - 1);
         foreach (var built in Directory.EnumerateFiles(Path.Combine(dir.FullName, "bin"), "kiln.mod.json", SearchOption.AllDirectories))

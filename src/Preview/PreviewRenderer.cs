@@ -9,6 +9,8 @@ public interface IPreviewFaceBatch : IDisposable
 {
     /// <summary>It still draws. Costs a call into Kiln: not for every frame.</summary>
     bool Live { get; }
+    /// <summary>The last overlay frame could not make its GPU buffer (Kiln retries next frame). Costs a call into Kiln.</summary>
+    bool GpuFailed => false;
     /// <summary>Costs a call into Kiln, and nothing at all once disposed.</summary>
     void Hide(bool hidden);
 }
@@ -25,6 +27,7 @@ public sealed class KilnFaceBackend : IPreviewFaceBackend
     private sealed class Batch(WorldFaceBatch batch) : IPreviewFaceBatch
     {
         public bool Live => batch.State == WorldFaceBatchState.Live;
+        public bool GpuFailed => batch.Shown == WorldFaceShown.Gpu;
         public void Hide(bool hidden)
         {
             // The owner may have released it since this frame took its layers.
@@ -50,7 +53,7 @@ public sealed class PreviewRenderer(IPreviewFaceBackend backend, Func<long>? clo
     private sealed class Layer(PreviewKind kind, Color colour, WorldFace[] faces, IReadOnlyList<BuildSurfaceFace> cells, int[]? batchIndex, ulong mark, WorldPosition origin, WorldPosition grid, double cellSize,
         IPreviewFaceBatch? batch, bool hidden)
     {
-        private bool hidden = hidden, ended = batch is null;
+        private bool hidden = hidden, ended = batch is null, gpuFallback;
         private long checkAt;
         private volatile bool released; // by the owner, maybe while a frame still has this layer
 
@@ -77,8 +80,9 @@ public sealed class PreviewRenderer(IPreviewFaceBackend backend, Func<long>? clo
             {
                 checkAt = now + LiveCheckMs;
                 ended = !batch!.Live && !released;
+                gpuFallback = !ended && !released && batch!.GpuFailed;
             }
-            return ended;
+            return ended || gpuFallback;
         }
 
         public void Release()

@@ -69,6 +69,16 @@ public sealed class BigPreviewTests
         Assert.Equal(batch.Sent.OrderBy(s => s.Key), got.ToDictionary(g => g.Key, g => g.Value.Faces.Count).OrderBy(s => s.Key));
     }
 
+    [Fact]
+    public void Small_colours_never_push_a_preview_over_its_limit()
+    {
+        Assert.Equal([49_998, 1, 1, 0], ProposedSurface.Keep([300_000, 2, 2, 0], 50_000));
+        Assert.Equal([1, 1, 49_998, 0], ProposedSurface.Keep([2, 2, 300_000, 0], 50_000));
+        Assert.Equal([30, 2, 0, 1], ProposedSurface.Keep([30, 2, 0, 1], 50_000));
+        Assert.Equal(2, ProposedSurface.Keep([10, 10, 10, 10], 2).Sum());
+        Assert.All(ProposedSurface.Keep([10, 10, 10, 10], 2), n => Assert.True(n >= 0));
+    }
+
     private sealed class Transport : IShaperTransport
     {
         public bool CanSend => true;

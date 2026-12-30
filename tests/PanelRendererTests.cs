@@ -13,6 +13,7 @@ public sealed class PanelRendererTests
         public int LiveReads, HideCalls;
         public Action? Reading;
         public bool Live { get { LiveReads++; Reading?.Invoke(); return live && !Disposed; } set => live = value; }
+        public bool GpuFailed { get; set; }
         public WorldFace[] Faces => faces;
         public WorldFaceOptions Options => options;
         public bool Disposed, Hidden = options.Hidden;
@@ -191,5 +192,26 @@ public sealed class PanelRendererTests
         using var r = new PreviewRenderer(new Backend { Available = false }); r.Begin(1);
         Assert.True(r.Add(Layer(count: 30_000))); Assert.False(r.Add(Layer(kind: PreviewKind.Touched, count: 20_001)));
         Assert.Equal(30_000, r.FaceCount); Assert.False(r.Add(Layer(id: 2)));
+    }
+
+    [Fact] public void A_live_batch_whose_GPU_buffer_failed_uses_fallback_until_it_recovers()
+    {
+        long now = 1000;
+        var backend = new Backend(); using var r = new PreviewRenderer(backend, () => now) { FallbackBudget = 10 };
+        r.Begin(1); Assert.True(r.Add(Layer(count: 4)));
+        Assert.Equal(0, Drawn(r));
+        // Kiln reports WorldFaceShown.Gpu on a later frame: Shaper falls back to its own drawing.
+        backend.Batches[0].GpuFailed = true;
+        now += PreviewRenderer.LiveCheckMs;
+        Assert.Equal(4, Drawn(r));
+        // Hiding the HUD still hides the live GPU batch so a recovered frame won't flash under a menu.
+        Assert.Equal(0, Drawn(r, hud: false));
+        Assert.True(backend.Batches[0].Hidden);
+        Assert.Equal(4, Drawn(r, hud: true));
+        Assert.False(backend.Batches[0].Hidden);
+        // Once Kiln makes the GPU buffer on a later frame, Shaper stops double-drawing the fallback.
+        backend.Batches[0].GpuFailed = false;
+        now += PreviewRenderer.LiveCheckMs;
+        Assert.Equal(0, Drawn(r));
     }
 }

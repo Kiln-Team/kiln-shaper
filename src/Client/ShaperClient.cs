@@ -955,7 +955,7 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
         staged.Answer(r.Id, false);
         // ui-target: a brush that found no ground labels its dashed footprint; an aimed tool's refused preview flashes its ghost.
         long now = Environment.TickCount64;
-        if (r.Op == "brush" && r.Code == RefusalCode.Nothing)
+        if (r.Op == "brush" && r.Code == RefusalCode.Nothing && r.Data?.Get(Ops.BrushAim.StoppedKey) != "1")
         {
             reasonText = modeOn ? null : r.Text; // in Shaper mode the strip says it
             Volatile.Write(ref reasonAt, now);

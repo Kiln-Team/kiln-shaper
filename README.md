@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/Kiln-Team/kiln-shaper/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Kiln-Team/kiln-shaper?include_prereleases&sort=date&style=for-the-badge&label=release&labelColor=1a120e&color=ff6a1a"></a>
   <a href="https://github.com/Kiln-Team/kiln-shaper/releases"><img alt="GitHub downloads" src="https://img.shields.io/github/downloads/frostdev-ops/kiln-shaper/total?style=for-the-badge&label=downloads&labelColor=1a120e&color=e5530a"></a>
-  <a href="https://frostdev.io/kiln/download"><img alt="Needs Kiln 0.2.0-dev.33.7 or newer" src="https://img.shields.io/badge/needs%20Kiln-0.2.0--dev.33.7%2B-dccbba?style=for-the-badge&labelColor=1a120e"></a>
+  <a href="https://frostdev.io/kiln/download"><img alt="Needs Kiln 0.2.0-dev.33.43 or newer" src="https://img.shields.io/badge/needs%20Kiln-0.2.0--dev.33.43%2B-dccbba?style=for-the-badge&labelColor=1a120e"></a>
   <br>
   <a href="https://discord.gg/7pjr8SMTfU"><img alt="Discord" src="https://img.shields.io/discord/1568454645683195976?style=for-the-badge&logo=discord&logoColor=white&label=discord&labelColor=1a120e&color=5865F2"></a>
   <a href="https://ko-fi.com/frostdev_ops"><img alt="Support Kiln on Ko-fi" src="https://img.shields.io/badge/Ko--fi-support%20Kiln-f9c74f?style=for-the-badge&logo=kofi&logoColor=white&labelColor=1a120e"></a>
@@ -95,7 +95,8 @@ and 4 times the size) join the game's hammer.</td>
 <td valign="top"><b>Undo and history.</b> Every change to the ground, blocks, water and objects is one step in your own
 history. Undo it, redo it, or go back to any earlier change in the History card.</td>
 <td valign="top"><b>Kept or temporary.</b> Changes stay in the world. Choose <b>Temporary</b> in Settings and a change
-to the ground, blocks or water goes away at the next restart: good for trying things out or for an event.</td>
+to the ground, blocks or water goes away at the next area reset or restart (inside a base or kept area, at a restart):
+good for trying things out or for an event.</td>
 </tr>
 </table>
 
@@ -393,8 +394,8 @@ the wall** empties the space under it, so an arch set into a wall makes a doorwa
 ### Brushes and materials
 
 Pick **Ground → Brushes** on the ring, choose a brush, and hold left click on the ground. The circle lies on the slope or
-wall you aim at, and the brush reaches what is inside it. With Kiln 0.2.0-dev.33.27 or newer and one of the game's
-upscalers on, it follows the ground itself, over every bump. (With the brush's card open, press <kbd>G</kbd> first.) One
+wall you aim at, and the brush reaches what is inside it. With one of the game's upscalers on, it follows the ground
+itself, over every bump. (With the brush's card open, press <kbd>G</kbd> first.) One
 held stroke is one undo step. `//brush`, or **Get it as a Shaper Brush** on the card, gives you a **Shaper Brush**, which
 paints outside Shaper mode too.
 
@@ -405,6 +406,8 @@ or hold the Shaper Wand and use the card's button. Holding a brush, `//brush` an
 the card change that one. The setup is yours, so a brush you give away works with the other player's own setup. The server and your game both need a Kiln Shaper that has
 them: with an older one on either side, only the first **Shaper Brush** works.
 
+- **Dig** stops when what is behind is much farther away than the spot you were digging, so holding the button doesn't
+  cut into something far behind by accident. Press again to dig there.
 - **Smooth** takes ground off bumps and fills the dips, a little with every dab: hold the brush on a spot until you like
   it. Steps and walls become slopes, and edges get round. Level ground stays as it is. For a flat cut, use **Level**.
 - **Smooth** and **Level** always use the material that is already there: ground they add looks like the ground on top.
@@ -528,7 +531,7 @@ A mix gives weights: `stone:3,dirt:1`. **Masks** pick which cells change: `mask=
 
 ## For server owners
 
-**Install** Kiln 0.2.0-dev.33.7 or newer and Kiln Shaper on the server and in every player's game, the same version of
+**Install** Kiln 0.2.0-dev.33.43 or newer and Kiln Shaper on the server and in every player's game, the same version of
 Shaper everywhere. A player who joins without it is told what's missing, and the launcher offers the server's mods.
 
 **Who may use it.** The host and Kiln admins can use everything. Give other players the nodes in
@@ -594,7 +597,7 @@ have** (or type `leaveout=yes`) to skip missing items. You still need all the bl
 | `kiln-shaper-server.json` | Does | Default |
 |---|---|---|
 | `requireMaterials` / `adminsBuildFree` | Survival building / admins don't pay | `false` |
-| `temporaryByDefault` | New changes go at the next restart | `false` |
+| `temporaryByDefault` | New changes go at the next area reset or restart (inside a base or kept area, at a restart) | `false` |
 | `allowPastedChestLoot` | Copies of the world's loot chests may roll fresh loot | `false` |
 | `historyEntries` / `historyCells` | Undo steps and cells kept per player. The newest change always stays undoable; 0 entries turns undo off | 64 / 25,165,824 |
 | `editMsPerTick` | Server time one big change may use each tick, in milliseconds (0.25 to 50); all big changes running at once share at most four times this | 2 |
@@ -693,8 +696,9 @@ Kiln Shaper page: who may use Shaper, each group's tier, the limits, tool tuning
 - **Temporary water** inside bases and kept areas stays anyway, because the game saves it.
 - **Kept changes outside bases** show as extra Flame Altars in the game's world list. That's how the save keeps them; they
   aren't real altars. Settings lists what the save keeps, and **Release** lets one of yours go back to how the game made
-  it. Areas of other mods show for admins only. When a world's kept areas take more than 64 boxes, Kiln saves them in
-  fewer, larger ones, and ground you released between them can still be there after a restart.
+  it at the next area reset or restart, whichever comes first (unless a base covers it). Areas of other mods show for
+  admins only. When a world's kept areas take more than 64 boxes, Kiln saves them in
+  fewer, larger ones, and ground you released between them can still be there after a reset or restart.
 
 **Size**
 
@@ -713,14 +717,14 @@ Kiln Shaper page: who may use Shaper, each group's tier, the limits, tool tuning
 
 **Zones and language**
 
-- **The row of blocks touching a zone** is refused with it, on every side, while the server runs Kiln 0.2.0-dev.33.25 or
-  older, and water keeps one more row away. From 33.26 you can build right beside a zone; only water and new objects keep
-  half a metre away from it.
+- **You can build right beside a zone;** only water and new objects keep half a metre away from it.
 - **On a dedicated server, chat answers name materials in English**, and object names are English in all of the server's
   messages. Typed commands take the English names.
 
-**Removed trees** stay gone after a server restart. Not yet checked in a running game: whether players far away still see one
-until they come closer.
+**Removed trees** and other world props removed with Shaper stay gone after area resets and server restarts (ones removed
+before Kiln 33.43 come back once more). If you undo a removed tree outside a Flame Altar's area and then restart the
+server, it can be missing until the game resets the area, when the original comes back; inside a Flame Altar's area it
+stays back. Not yet checked in a running game: whether players far away still see one until they come closer.
 
 ## FAQ
 
