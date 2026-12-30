@@ -315,10 +315,11 @@ public static class ProposedSurface
     /// <summary>The K3 class code for a cell (building ids 128–255, terrain 1–127, else air).</summary>
     public static BuildBlockKind KindOf(CoreCell c) =>
         // KFS1 ties the class to the material range (building = 128-255), so an id decides it when the cell is air.
+        // Filled ground without a material is air to Kiln too: one such face as terrain, and the whole page is refused.
         c.Class switch
         {
             CoreClass.Block => BuildBlockKind.Building,
-            CoreClass.Terrain => BuildBlockKind.Terrain,
+            CoreClass.Terrain when c.Material != 0 => BuildBlockKind.Terrain,
             _ => c.Material >= 128 ? BuildBlockKind.Building : BuildBlockKind.Air,
         };
 }

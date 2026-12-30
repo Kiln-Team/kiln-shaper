@@ -145,6 +145,7 @@ public sealed partial class ShaperPanel
             foreach (var colour in colours)
                 if (!renderer.Add(colour)) { Drop(); TurnedDown(ShaperLocale.Get("panel.messages.preview_too_big")); return true; }
             Marker = marker;
+            surfaceReceived = colours.Count > 0;
             pictureAt = changedAt = Clock();
         }
         ReceiveSitePreview(r);

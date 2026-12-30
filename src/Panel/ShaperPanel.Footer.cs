@@ -221,16 +221,19 @@ public sealed partial class ShaperPanel
 
     /// <summary>What a preview's answer said it would change.</summary>
     /// <param name="Said">The server's own words, whose sentences after the first are what the player should know before Enter.</param>
-    private readonly record struct ReadyFacts(long Cells, long Objects, string Said);
+    /// <param name="Faces">How many faces the server sent for the shape.</param>
+    private readonly record struct ReadyFacts(long Cells, long Objects, string Said, long Faces);
     private ReadyFacts readyFacts;
 
-    private void NoteReady(ShaperResult r) => readyFacts = new(r.Data.GetLong("cells"), r.Data.GetLong("props"), ChestWords(r.Text, r.Data));
+    private void NoteReady(ShaperResult r) => readyFacts = new(r.Data.GetLong("cells"), r.Data.GetLong("props"), ChestWords(r.Text, r.Data), r.Data.GetLong("faces"));
 
     /// <summary>"784 cells. Nothing is made yet." and, after it, what stays or stands outside a base.</summary>
     private string ReadyLine()
     {
         string counted = ReadyLine(readyFacts.Cells, readyFacts.Objects) ?? ShaperLocale.Get("panel.strip.state.ready");
-        return counted + AfterFirstSentence(readyFacts.Said);
+        // The box alone must not look like a whole preview: the shape was sent, and none of it could be read.
+        string box = readyFacts.Faces > 0 && !surfaceReceived && Marker is not null ? " " + ShaperLocale.Get("panel.footer.box_only") : "";
+        return counted + box + AfterFirstSentence(readyFacts.Said);
     }
 
     /// <summary>The counts and that nothing is made yet; null without a count.</summary>

@@ -367,7 +367,12 @@ public sealed partial class ShaperPanel : IShaperPanel
     private void ReceivePreview(ShaperPreview p) => incoming.Enqueue(() =>
     {
         if (ReadRenewed(p) || State.Phase is not (PreviewPhase.Loading or PreviewPhase.Ready) || p.Id != State.PreviewId) return;
-        if (renderer.Add(p)) { surfaceReceived = true; pictureAt = Clock(); TryReady(); }
+        string? before = State.Phase == PreviewPhase.Ready ? ReadyLine() : null; // null: no answer yet
+        if (renderer.Add(p))
+        {
+            surfaceReceived = true; pictureAt = Clock(); TryReady();
+            if (before is not null && Message == before) Message = ReadyLine(); // the shape came after the answer
+        }
         else { Drop(); TurnedDown(ShaperLocale.Get("panel.messages.preview_too_big")); }
     });
     private void ReceiveResult(ShaperResult r) => incoming.Enqueue(() =>

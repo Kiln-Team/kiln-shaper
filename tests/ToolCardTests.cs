@@ -480,6 +480,26 @@ public sealed class ToolCardTests
         Assert.Equal("16 cells. Nothing is made yet.", r.Panel.Message);
     }
 
+    [Fact]
+    public void A_box_without_its_shape_does_not_look_like_a_whole_preview()
+    {
+        using var r = new Rig();
+        Assert.True(r.Panel.Choose("fill", "fill.walls"));
+        var preview = r.Rest();
+        ShaperArgs Data(int faces) => new ShaperArgs().Set("cells", 16).Set("faces", faces).Set(ShaperPreviewKeys.Marker, "box")
+            .Set(ShaperPreviewKeys.X, 1d).Set(ShaperPreviewKeys.Y, 1d).Set(ShaperPreviewKeys.Z, 1d)
+            .Set(ShaperPreviewKeys.SizeX, 2d).Set(ShaperPreviewKeys.SizeY, 2d).Set(ShaperPreviewKeys.SizeZ, 2d);
+        r.Session.Answer(preview.Id, data: Data(40)); r.Panel.Tick();
+        Assert.Equal("16 cells. Nothing is made yet. The shape can't be shown, only its box.", r.Panel.Message);
+        r.Session.Surface(preview.Id, 1); r.Panel.Tick();        // it came after the answer
+        Assert.Equal("16 cells. Nothing is made yet.", r.Panel.Message);
+
+        r.Panel.Drop();
+        preview = r.Rest();
+        r.Session.Answer(preview.Id, data: Data(0)); r.Panel.Tick();   // there was no shape to send
+        Assert.Equal("16 cells. Nothing is made yet.", r.Panel.Message);
+    }
+
     [Theory]
     [InlineData("en")]
     [InlineData("ko")]

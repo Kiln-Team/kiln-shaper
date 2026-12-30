@@ -967,10 +967,15 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
         Refusal?.Invoke(r);
     }
 
+    private bool previewRefused;
     public void OnPreview(ShaperPreviewPage page)
     {
         var done = previews.Add(page, out var error);
-        if (error is not null) context.Log.Debug($"Kiln Shaper: {error}");
+        if (error is not null && !previewRefused)
+        {
+            previewRefused = true; // said once: one bad preview may be many pages
+            (WarnLine ?? (l => context.Log.Warn(l)))($"Kiln Shaper: a preview can't be shown whole: {error}");
+        }
         if (done is not null) Preview?.Invoke(done);
     }
 

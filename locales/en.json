@@ -526,6 +526,8 @@
       "make": "{0} · {1}",
       "ready_both": "{0} and {1}",
       "ready": "{0}. Nothing is made yet.",
+      // after it: the preview's shape didn't arrive whole, so only the box around it shows
+      "box_only": "The shape can't be shown, only its box.",
       // after "784 cells. Nothing is made yet.": chests the change leaves alone; {0} how many
       "chests_stay_one": "{0:N0} chest that may hold items stays.",
       "chests_stay_other": "{0:N0} chests that may hold items stay.",
