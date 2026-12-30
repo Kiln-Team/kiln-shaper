@@ -22,7 +22,7 @@ public sealed record ShaperCaller(EntityId Player, string Name, ulong SteamId = 
 /// <summary>How an edit goes into Kiln.Build: whose history, kept or temporary, and what the checks allowed.</summary>
 /// <param name="Owner">Kiln.Build's history owner (<c>player:&lt;id&gt;</c>).</param>
 /// <param name="Actor">The player the edit is for (Kiln.Build's <c>BuildOptions.Actor</c>).</param>
-/// <param name="Temporary">A temporary edit (<c>BuildFlags.Transient</c>): gone at the next restart.</param>
+/// <param name="Temporary">A temporary edit (<c>BuildFlags.Transient</c>): gone at the next area reset or restart.</param>
 /// <param name="InBases">The edit may touch bases (the checks allowed every base it touches).</param>
 /// <param name="IncludeProtected">An admin ticked "include protected" for this edit.</param>
 /// <param name="Label">The history label ("Fill", "Paste hut").</param>

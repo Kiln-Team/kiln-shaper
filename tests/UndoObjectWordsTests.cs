@@ -118,6 +118,10 @@ public class UndoObjectWordsTests
         Assert.Equal(2, logs.Count);
         Assert.Contains("undo from builder (Paste #9): 40 cells back, 2 left, incomplete (2 cells changed since and were left alone).", logs[0]);
         Assert.Contains("redo from builder (Paste #9): 40 cells back, 0 left.", logs[1]);
+
+        world.NextUndo = new HistoryStep(9, "Paste", 0, 0, false, "some water had flowed or drained away since, or could not be restored") { WaterRestored = 20.4, WaterMissing = 3.5 };
+        Assert.True((await pipe.Submit(new ShaperCaller(root, "builder"), new ShaperRequest(4, "undo", null, new ShaperArgs().Set("count", 2), RequestFlags.None, 1))).Ok);
+        Assert.Contains("(Paste #9): 0 cells back, 0 left, about 20 cells of water back, 4 missing, incomplete, stopped at 1/2 (some water", logs[2]);
     }
 
     private static async Task<string> Undo(string reason, long kept, bool complete = false)

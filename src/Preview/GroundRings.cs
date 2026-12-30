@@ -149,8 +149,8 @@ internal sealed class GroundRings(IGroundRingBackend backend, Func<long>? clock 
     }
 }
 
-/// <summary>Kiln's <c>Render.CreateRings</c> (since Kiln 0.2.0-dev.33.27, mod API 0.2.73). Shaper builds against 33.7 and runs on
-/// every Kiln since, so it is looked up by name, once; an older Kiln has none and <see cref="Available"/> is false there.</summary>
+/// <summary>Kiln's <c>Render.CreateRings</c> (since Kiln 0.2.0-dev.33.27, mod API 0.2.73), which every Kiln Shaper
+/// runs on has. It is looked up by name, once; without it <see cref="Available"/> is false.</summary>
 internal sealed class KilnRingBackend : IGroundRingBackend
 {
     // Over the hologram's faces: the ring is the edge of what they show.

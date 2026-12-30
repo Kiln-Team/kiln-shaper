@@ -152,7 +152,7 @@ internal sealed class SeenAreas
 }
 
 /// <summary><c>release &lt;number&gt;</c>: stops keeping one kept area in the save (Kiln.Build's <c>Release</c>): the
-/// ground there goes back to how the game made it at the next restart, unless a base covers it. Exactly the area's own
+/// ground there goes back to how the game made it at the next area reset or restart, unless a base covers it. Exactly the area's own
 /// chunks go, never what else lies inside its bounds. Players may release areas only their own edits keep; admins any area,
 /// or the selection (<c>release selection</c>: every kept chunk it touches). A protected zone, a Flame Altar or a chest with items there
 /// stops it, as it stops an edit.</summary>
@@ -257,7 +257,7 @@ public sealed class ReleaseOperation(ShaperServices services) : ShaperOperation
 
         string Partly() => ShaperLocale.In(language, "ops.release.stopped");
 
-        // Released ground changes at the next restart, so a zone stops it like an edit there; Kiln's Release asks no zone. So does a
+        // Released ground changes at the next area reset or restart, so a zone stops it like an edit there; Kiln's Release asks no zone. So does a
         // full chest or a Flame Altar in a part that goes, or right on top of it (Kiln's own boxes are no objects). The card has no
         // "include protected" switch: an admin types -p, or takes the card's second step after this refusal.
         async Task<OperationOutcome?> SomethingInTheWay()

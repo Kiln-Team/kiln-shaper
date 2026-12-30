@@ -182,10 +182,12 @@ public abstract class HistoryStepOperation : ShaperOperation
                 ? $"{HistoryName(ctx, done[0].JournalId, done[0].Label)} #{done[0].JournalId}"
                 : $"{done.Count} changes, to #{done[^1].JournalId}";
             string why = string.Join("; ", done.Where(s => !string.IsNullOrWhiteSpace(s.Reason)).Select(s => s.Reason).Distinct());
+            string flowed = water.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture,
+                $", about {water.Sum(s => s.WaterRestored):0} cells of water back, {water.Sum(s => s.WaterMissing):0} missing");
             string status = done.All(s => s.Complete) ? "" : ", incomplete";
-            string stopNote = stopped is not null ? $", stopped at {done.Count}/{count}: {stopped.Code}" : "";
+            string stopNote = done.Count == count ? "" : $", stopped at {done.Count}/{count}" + (stopped is null ? "" : $": {stopped.Code}");
             string whyNote = why.Length > 0 ? $" ({why})" : "";
-            ctx.Services.Log($"Kiln Shaper: {Id} from {ctx.Caller.Name} ({entry}): {restored} cells back, {kept} left{status}{stopNote}{whyNote}.");
+            ctx.Services.Log($"Kiln Shaper: {Id} from {ctx.Caller.Name} ({entry}): {restored} cells back, {kept} left{flowed}{status}{stopNote}{whyNote}.");
         }
         return OperationOutcome.Done(text, restored, done[^1].JournalId, data);
     }

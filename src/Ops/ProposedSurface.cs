@@ -96,6 +96,8 @@ public static class ProposedSurface
             maxX = Math.Max(maxX, f.Cell.X); maxY = Math.Max(maxY, f.Cell.Y); maxZ = Math.Max(maxZ, f.Cell.Z);
         }
         var box = new CellBox(minX, minY, minZ, maxX - minX + 1, maxY - minY + 1, maxZ - minZ + 1);
+        // Kiln refuses a page with more faces than its box can have, and few kept faces have a small box.
+        total = (int)Math.Min(total, box.Count * 6);
         int perPage = (maxPageBytes - HeaderBytes) / FaceBytes;
         var pages = new List<byte[]>();
         for (int offset = 0; offset < faces.Count; offset += perPage)

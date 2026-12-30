@@ -58,7 +58,7 @@ public enum RequestFlags : byte
 {
     /// <summary>None.</summary>
     None = 0,
-    /// <summary>A temporary edit (<c>BuildFlags.Transient</c>): gone at the next restart. Without it the edit is kept.</summary>
+    /// <summary>A temporary edit (<c>BuildFlags.Transient</c>): gone at the next area reset or restart. Without it the edit is kept.</summary>
     Temporary = 1,
     /// <summary>An admin's "include protected" for this edit: destructive operations may touch altars and occupied chests.</summary>
     IncludeProtected = 2,

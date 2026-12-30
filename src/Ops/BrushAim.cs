@@ -20,7 +20,7 @@ public static class BrushAim
     /// <summary>The view ray: <c>ray=x,y,z,dx,dy,dz</c> (world metres, then a direction).</summary>
     public const string RayKey = "ray";
 
-    /// <summary>The press a dab belongs to (its repeats share it): a whole number other than 0.</summary>
+    /// <summary>The press a dab belongs to (its repeats share it): a whole number above 0.</summary>
     public const string StrokeKey = "stroke";
 
     /// <summary>A brush release, sent after its final dab's reply: closes that stroke's undo entry without shaping.</summary>

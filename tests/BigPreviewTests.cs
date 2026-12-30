@@ -37,6 +37,11 @@ public sealed class BigPreviewTests
     internal static Dictionary<PreviewKind, ShaperPreview> Arrives(KernelPlan plan, List<string> errors, out PreviewBatch batch)
     {
         batch = ProposedSurface.Build(ProposedSurface.Thinned(plan, 50_000, TestContext.Current.CancellationToken), 9, .5, new(100, 0, 200), touched: true);
+        return Assemble(batch, errors);
+    }
+
+    private static Dictionary<PreviewKind, ShaperPreview> Assemble(PreviewBatch batch, List<string> errors)
+    {
         var assembler = new PreviewAssembler();
         var got = new Dictionary<PreviewKind, ShaperPreview>();
         foreach (var page in batch.Pages)
@@ -77,6 +82,29 @@ public sealed class BigPreviewTests
         Assert.Equal([30, 2, 0, 1], ProposedSurface.Keep([30, 2, 0, 1], 50_000));
         Assert.Equal(2, ProposedSurface.Keep([10, 10, 10, 10], 2).Sum());
         Assert.All(ProposedSurface.Keep([10, 10, 10, 10], 2), n => Assert.True(n >= 0));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(30)]
+    public void A_few_cells_of_another_colour_arrive_beside_a_big_one(int few)
+    {
+        var faces = new Dictionary<PreviewKind, List<BuildSurfaceFace>>
+        {
+            [PreviewKind.Added] = [.. Enumerable.Range(0, 3_000_000).Select(i =>
+                new BuildSurfaceFace(new(i / 6 % 1000, 0, i / 6000), (BuildFaceDirection)(i % 6), 5, BuildBlockKind.Terrain))],
+            [PreviewKind.Repainted] = ProposedSurface.Faces(Enumerable.Range(0, few).ToDictionary(x => new CellPos(x, 9, 9),
+                _ => new PlannedCell(CoreCell.Of(4), CoreCell.Of(5))))[PreviewKind.Repainted],
+        };
+        var batch = ProposedSurface.Build(ProposedSurface.Thin(faces, 50_000), 9, .5, default, touched: true);
+        var errors = new List<string>();
+        var got = Assemble(batch, errors);
+        Assert.Empty(errors);
+        Assert.Equal([PreviewKind.Added, PreviewKind.Touched], got.Keys.Order());
+        Assert.True(got[PreviewKind.Touched].Thinned);
+        Assert.Equal(batch.Faces, got.Values.Sum(g => g.Faces.Count));
+        Assert.InRange(batch.Faces, 49_990, 50_000);
     }
 
     private sealed class Transport : IShaperTransport

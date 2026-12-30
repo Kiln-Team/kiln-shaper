@@ -2,7 +2,7 @@
 
 Site-fit placement, **Fit it to the ground** on the cards, lets you see how a copied building or Blueprint will sit on sloped or uneven terrain before you place it, without erasing the surrounding yard or landscape.
 
-Requires **Kiln 0.2.0-dev.33.7** or newer on both the server and client.
+Requires **Kiln 0.2.0-dev.33.43** or newer on both the server and client.
 
 ## How it works
 

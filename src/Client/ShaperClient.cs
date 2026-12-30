@@ -955,15 +955,17 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
         staged.Answer(r.Id, false);
         // ui-target: a brush that found no ground labels its dashed footprint; an aimed tool's refused preview flashes its ghost.
         long now = Environment.TickCount64;
-        if (r.Op == "brush" && r.Code == RefusalCode.Nothing && r.Data?.Get(Ops.BrushAim.StoppedKey) != "1")
+        bool stopped = r.Data?.Get(Ops.BrushAim.StoppedKey) == "1";
+        if (r.Op == "brush" && r.Code == RefusalCode.Nothing && !stopped)
         {
             reasonText = modeOn ? null : r.Text; // in Shaper mode the strip says it
             Volatile.Write(ref reasonAt, now);
         }
         else if (r.Op != "brush" && preview) Volatile.Write(ref aimedRefusedAt, now);
         if (modeRequests.Remove(r.Id) || (wasStaged && !staged.HasPreview)) Toast(ShaperToasts.Words(r));
-        // A brush whose view ray met nothing in reach: once per stroke, not once per repeat.
-        else if (!preview && r.Op == "brush" && r.Code == RefusalCode.Nothing && groundHint.Show(r.Text, Environment.TickCount64)) Toast(r.Text);
+        // A brush whose view ray met nothing in reach: once per stroke, not once per repeat. A Dig that stopped at a gap answers only
+        // once per stroke (BrushDabGate), so the next stroke's stop is said too, however soon it comes.
+        else if (!preview && r.Op == "brush" && r.Code == RefusalCode.Nothing && (stopped || groundHint.Show(r.Text, now))) Toast(r.Text);
         Refusal?.Invoke(r);
     }
 

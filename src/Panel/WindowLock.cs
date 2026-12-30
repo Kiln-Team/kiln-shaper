@@ -4,8 +4,8 @@ using Kiln;
 namespace KilnShaper.Panel;
 
 /// <summary>Windows only Shaper places: Kiln's lock against a player's drag and resize (<c>UiWindowOptions.Movable</c> and
-/// <c>Resizable</c>, since Kiln 0.2.0-dev.33.25, mod API 0.2.72). Shaper builds against 33.7 and runs on every Kiln since, so
-/// the two options are looked up by name, once; on an older Kiln nothing is set and the window stays as it was there.</summary>
+/// <c>Resizable</c>, since Kiln 0.2.0-dev.33.25, mod API 0.2.72), which every Kiln Shaper runs on has.
+/// The two options are looked up by name, once; without them nothing is set and the window stays as the player leaves it.</summary>
 internal static class WindowLock
 {
     private static readonly IReadOnlyList<PropertyInfo> options = Find(typeof(UiWindowOptions));

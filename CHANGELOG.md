@@ -5,9 +5,9 @@
 Update the server and every player's game together. Kiln 0.2.0-dev.33.43 or newer is required.
 
 - Kiln 0.2.0-dev.33.43 is now required, so what you build, dig, pour or clear outside a Flame Altar's area (removed trees included) stays after the game's area resets, not only after a server restart. In-game notes and the README now match what stays and what goes back on a reset or restart.
-- Fixed two preview bugs that could leave a big paste showing only its outline box: filled ground cells without a material no longer fail page decoding, and multi-colour previews stay inside the 50,000-face limit instead of dropping a colour. If a preview's shape still can't be shown, the card now says so and the log notes it once, and Shaper switches to its own drawing if Kiln can't draw the faces on the graphics card.
+- Fixed two preview bugs that could leave a big paste showing only its outline box: filled ground cells without a material no longer fail page decoding, and multi-colour previews no longer drop a colour, neither at the 50,000-face limit nor when only a few cells of it change beside a very big area. If a preview's shape still can't be shown, the card now says so and the log notes it once, and Shaper switches to its own drawing if Kiln can't draw the faces on the graphics card.
 - Holding the **Dig** brush now stops when what lies behind is much farther away than the spot you were digging, so breaking through a wall or floating piece doesn't dig into something far behind by accident. Press again to dig there.
-- Each undo and redo now writes one summary line to `kiln.log` with how many cells went back, how many were left, and why.
+- Each undo and redo now writes one summary line to `kiln.log` with how many cells (and how much water) went back, how many were left, and why.
 
 ## 1.16.0 — Copies and Blueprints bring everything along
 

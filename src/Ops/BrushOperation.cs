@@ -312,11 +312,11 @@ public sealed class BrushOperation : ShaperOperation
         aimed = ctx.Args.Has(BrushAim.RayKey) || ctx.Args.Has("at") || ctx.Args.Has("center");
         string? at = ctx.Args.Get("center") ?? ctx.Args.Get("at");
         WorldPosition? rayOrigin = null;
+        int lift = 0;
         if (ctx.Args.Get(BrushAim.RayKey) is { } rayText)
         {
             if (!BrushAim.TryParseRay(rayText, out var origin, out var direction))
             { refusal = OperationOutcome.Refused(RefusalCode.BadArguments, ShaperLocale.In(ctx.Language, "ops.brush.bad_ray")); return false; }
-            int lift = 0;
             if (ctx.Args.Get(BrushAim.LiftKey) is { } liftText &&
                 (!int.TryParse(liftText, NumberStyles.Integer, CultureInfo.InvariantCulture, out lift) || Math.Abs(lift) > BrushAim.MaxLift))
             { refusal = OperationOutcome.Refused(RefusalCode.BadArguments, ShaperLocale.In(ctx.Language, "ops.brush.bad_lift", BrushAim.MaxLift)); return false; }
@@ -350,9 +350,10 @@ public sealed class BrushOperation : ShaperOperation
             center = cell;
             if (rayOrigin is { } origin)
             {
+                // The game sends its cell with the lift in it; the ray's own distance has none.
                 var corner = ctx.World.CornerOf(cell);
                 double half = ctx.World.CellSize / 2;
-                rayDistance = Distance(origin, new WorldPosition(corner.X + half, corner.Y + half, corner.Z + half));
+                rayDistance = Distance(origin, new WorldPosition(corner.X + half, corner.Y + half - lift * ctx.World.CellSize, corner.Z + half));
             }
         }
         else if (ctx.Args.Positional(0) is not null) return true;

@@ -370,6 +370,47 @@ public sealed class BrushAimTests
     }
 
     [Fact]
+    public async Task A_lifted_dig_the_server_can_no_longer_follow_is_not_a_gap()
+    {
+        world.Cells[new(0, 0, 20)] = Voxel.Of(5, 255);
+        string along = Ray(0.25, 0.25, 0.25, 0.25, 0.25, 60);
+        // The game's own cell comes with the lift in it: 60 cells up, 30 m.
+        Assert.Null((await Dab("kind=dig", "size=2", "stroke=70", "lift=60", "at=0,60,20", "ray=" + along)).Data?.Get(BrushAim.StoppedKey));
+        world.RaysKnown = false;
+        Assert.Null((await Dab("kind=dig", "size=2", "stroke=70", "lift=60", "at=0,60,20", "ray=" + along)).Data?.Get(BrushAim.StoppedKey));
+        var far = await Dab("kind=dig", "size=2", "stroke=70", "lift=60", "at=0,60,80", "ray=" + along);
+        Assert.Equal("1", far.Data?.Get(BrushAim.StoppedKey));
+    }
+
+    private sealed class Transport : IShaperTransport
+    {
+        public bool CanSend => true;
+        public void Hello(ShaperHello hello) { }
+        public void Request(ShaperRequest request) { }
+        public void Cancel(uint id) { }
+    }
+
+    [Fact]
+    public void Every_stroke_that_stops_at_a_gap_says_so_and_missing_the_ground_says_it_once()
+    {
+        using var kiln = new Kiln.TestKit.KilnHarness();
+        var config = kiln.Run(() => Config.Register<ShaperClientSettings>(ConfigKind.Client, "dig-gap"));
+        var toasts = new List<string>();
+        var client = kiln.Run(() => new ShaperClient(null!, new Transport(), config) { Say = _ => { }, Alert = toasts.Add, Post = a => a() });
+        try
+        {
+            // Two strokes within a moment: the gate lets one such answer through for each.
+            for (uint id = 1; id <= 2; id++)
+                client.OnRefusal(new(id, "brush", RefusalCode.Nothing, BrushAim.DigGap, Data: new ShaperArgs().Set(BrushAim.StoppedKey, "1")));
+            Assert.Equal([BrushAim.DigGap, BrushAim.DigGap], toasts);
+            toasts.Clear();
+            for (uint id = 3; id <= 5; id++) client.OnRefusal(new(id, "brush", RefusalCode.Nothing, BrushAim.NothingHit));
+            Assert.Equal([BrushAim.NothingHit], toasts);
+        }
+        finally { kiln.Run(client.Dispose); }
+    }
+
+    [Fact]
     public void Brush_gate_stops_sending_repeats_after_a_dig_gap_until_release()
     {
         var session = new PanelSessionTests.Session();

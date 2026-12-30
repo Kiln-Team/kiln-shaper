@@ -7,7 +7,7 @@ using Xunit;
 namespace KilnShaper.Tests;
 
 /// <summary>The side panel's windows are locked against the player's drag and resize where the running Kiln can (33.25), and as
-/// before where it can't. The tests build against 33.7's test kit; those that need a Kiln with the lock run once it is newer.</summary>
+/// before where it can't.</summary>
 public sealed class SidePanelLockTests : IDisposable
 {
     public SidePanelLockTests() => ShaperTextScale.Use(null);

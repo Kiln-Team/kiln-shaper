@@ -722,7 +722,7 @@ Kiln Shaper page: who may use Shaper, each group's tier, the limits, tool tuning
   messages. Typed commands take the English names.
 
 **Removed trees** and other world props removed with Shaper stay gone after area resets and server restarts (ones removed
-before Kiln 33.43 come back once more). If you undo a removed tree outside a Flame Altar's area and then restart the
+before Kiln 33.43 can still come back). If you undo a removed tree outside a Flame Altar's area and then restart the
 server, it can be missing until the game resets the area, when the original comes back; inside a Flame Altar's area it
 stays back. Not yet checked in a running game: whether players far away still see one until they come closer.
 
@@ -883,8 +883,7 @@ it, and preview, undo, limits and protection come from `KernelOperation`.
 
 ## Kiln APIs used
 
-All of them are in Kiln 0.2.0-dev.33.7 (mod API 0.2.63), the oldest version Shaper runs on, but for two that Shaper uses
-where the running Kiln has them: locked windows (33.25) and rings on the ground (`Render.CreateRings`, 33.27). See the
+All of them are in Kiln 0.2.0-dev.33.43 (mod API 0.2.83), the oldest version Shaper runs on. See the
 [Kiln API reference](https://frostdev.io/kiln/api/).
 
 | Kiln | For |
