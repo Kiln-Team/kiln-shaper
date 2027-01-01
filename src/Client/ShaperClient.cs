@@ -140,6 +140,7 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
     private const long ResumeRetryMs = 250, ModeOffToastMs = 60_000, PlayHudFreshMs = 250;
     // 1.5.1: when the wand reminder (T without the wand or the brush) last showed; one reminder stays up as long as Kiln shows a toast (4 s).
     private long? modeKeyHintAt;
+    private Tools.DeniedClicks? deniedClicks;
     internal const long ModeKeyHintGapMs = 4_000;
     /// <summary>Begins Shaper mode's input (Kiln's tool input; null where there is none). Tests fake it.</summary>
     internal Func<ToolInputOptions, IModeInput?> BeginSession { get; init; } = ShaperInput.Begin;
@@ -512,7 +513,12 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
             onBack: name => { terrainSample.Slot.Clear(); Say(ShaperEscape.BackTo(name)); },
             modeKey: () => modeKey is { Key.IsNone: true } ? null : modeKeyText, tell: Info,
             stored: Ops.BrushPreset.ParseNumbered(settings.Value.Brushes));
+        deniedClicks = new Tools.DeniedClicks(inputs ?? Tools.KilnToolInput.Instance,
+            () => Connected && !grant.CanUse && (held.Held || held.BrushHeld) && PlayHudShows(),
+            () => Toast(string.IsNullOrWhiteSpace(grant.Text) ? ShaperLocale.Get("errors.grant.no_access") : grant.Text), a => Post(a), () => Clock());
     }
+
+    private bool PlayHudShows() => HudVisible?.Invoke() ?? Environment.TickCount64 - Volatile.Read(ref playHudSeenAt) < PlayHudFreshMs;
 
     private IShaperPanel? MakePanel()
     {
@@ -628,6 +634,7 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
         if (wasBrush && !brushActive) terrainSample.Invalidate(clearHold: true);
         if (brushActive) terrainSample.CheckContext();
         SyncModeKey();
+        deniedClicks?.Tick();
     }
 
     private void TickPointer()
@@ -662,7 +669,7 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
             (modeKeyText, modeLeaveText) = ShaperModeText.Keys(bound);
             modeKeyNamed = bound;
         }
-        if (modeOffToastAt >= 0 && (HudVisible?.Invoke() ?? Environment.TickCount64 - Volatile.Read(ref playHudSeenAt) < PlayHudFreshMs))
+        if (modeOffToastAt >= 0 && PlayHudShows())
         {
             if (Clock() - modeOffToastAt <= ModeOffToastMs) Say(ShaperModeText.Off);
             modeOffToastAt = -1;
@@ -1803,6 +1810,8 @@ internal sealed class ShaperClient : IShaperSession, Tools.IShaperBrushHost, IDi
         ShaperTextScale.Forget(textSizeSource);
         SetMode(false);
         Hints.Clear();
+        deniedClicks?.Dispose();
+        deniedClicks = null;
         wand?.Dispose();
         wand = null;
         curveFeature = null;

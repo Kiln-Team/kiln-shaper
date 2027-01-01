@@ -669,6 +669,8 @@ Kiln Shaper page: who may use Shaper, each group's tier, the limits, tool tuning
   Gems, dye and wear are left out. Undo of a paste takes full containers away again. If the items in one were changed
   since, Undo names it and changes nothing until you empty it. Redo of a paste places its containers without the items; Undo
   and Redo of a move carry them along.
+- **Pasted furniture offers "Pick up" only if its original has an item to give back.** In free building, copies of the world's
+  own furniture offer only "Dismantle", and so does anything pasted, or saved as a Blueprint, before 1.16.0.
 - **A Return Beacon works only where the game put it.** Copies and Blueprints leave it out, Cut and Move leave it where it
   is, and Clear and **Remove objects** never take the world's own.
 - **Picking an object up by hand places a fresh one** where you put it down, so an object with items or special settings

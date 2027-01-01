@@ -169,6 +169,37 @@ public sealed class PropsFixesTests
         Assert.True(leases.Set(new(7), 6).Ok);
     }
 
+    private sealed class WaterHost : IWaterWallHost
+    {
+        public int Asked;
+        public bool Served = true;
+        public bool Ready => true; // what the last hosted world left behind still looks ready
+        public double CellSize => .5;
+        public WorldPosition Origin => default;
+        public IReadOnlyList<EntityId> Parts() { Asked++; return Served ? [] : throw new InvalidOperationException("wrong thread"); }
+        public bool Exists(EntityId entity) => false;
+        public bool Look(EntityId entity, out WaterWall? wall) { wall = null; return true; }
+        public void PassOver(WaterWall wall, bool passed) { }
+        public bool Looked(EntityId entity) => false;
+        public Task Load(WorldPosition at) => Task.CompletedTask;
+        public Task Wake(WorldPosition at) => Task.CompletedTask;
+    }
+
+    /// <summary>1.16.2: host a world, leave, join a server, host again, all in one run of the game.</summary>
+    [Fact] public void In_a_joined_server_nothing_of_the_server_half_asks_the_world_and_hosting_again_works()
+    {
+        using var kiln = new KilnHarness(); var mod = kiln.Load<KilnShaperMod>(); kiln.Step(); Assert.True(mod.IsLoaded, mod.Error);
+        var f = new PropsFixture(); var services = new ShaperServices(f.World, new FakeGuard(), new FakeLocator(), () => new(), new());
+        var water = new WaterHost(); bool joined = false;
+        using var runtime = new PropsServerRuntime(mod.Context, services, water, () => joined);
+        kiln.Step(); int hosted = water.Asked; Assert.True(hosted > 0);
+        joined = true; water.Served = false;
+        for (int i = 0; i < 20; i++) kiln.Step(); // five faults turn a mod off
+        Assert.Equal(hosted, water.Asked); Assert.True(mod.IsLoaded, mod.Error);
+        joined = false; water.Served = true;
+        kiln.Step(); Assert.True(water.Asked > hosted);
+    }
+
     [Theory] [InlineData("prop-move")] [InlineData("prop-rotate")]
     public void Missing_chest_checks_refuse_chests_but_not_furniture(string id)
     {

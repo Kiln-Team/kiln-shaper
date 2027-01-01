@@ -16,18 +16,27 @@ public sealed class PropsServerRuntime : IShaperServerFeature
     private readonly IDisposable left, stopping, redone;
     private readonly PastedChestLoot chests;
     private readonly WaterWallStart walls;
+    private readonly Func<bool> joined;
     private bool disposed;
     internal static PropHammerMaterials MaterialsFor(ShaperServices services) =>
         materials.GetValue(services, _ => new(new KilnPropHammerMaterialHost(), () => DateTimeOffset.UtcNow));
 
     public PropsServerRuntime(ModContext context, ShaperServices services)
+        : this(context, services, new KilnWaterWallHost(), () => Kiln.Client.IsRemote) { }
+
+    /// <param name="context">The mod's.</param>
+    /// <param name="services">The server half's.</param>
+    /// <param name="water">What the water walls ask of the world.</param>
+    /// <param name="joined">Whether this game is in somebody else's world.</param>
+    internal PropsServerRuntime(ModContext context, ShaperServices services, IWaterWallHost water, Func<bool> joined)
     {
         this.context = context;
+        this.joined = joined;
         leases = MaterialsFor(services);
         context.Tick.Pre += OnTick;
         left = Events.On<PlayerLeftEvent>(e => leases.Leave(e.Player.Entity));
         chests = new PastedChestLoot(services.Log);
-        walls = new WaterWallStart(new KilnWaterWallHost(), () => Environment.TickCount64, services.Log);
+        walls = new WaterWallStart(water, () => Environment.TickCount64, services.Log);
         PropHistory.Shared.Log = services.Log;
         redone = Events.On<BuildEditEvent>(e =>
         {
@@ -43,6 +52,9 @@ public sealed class PropsServerRuntime : IShaperServerFeature
     }
     private void OnTick(in TickInfo _)
     {
+        // In a game that joined a server Kiln steps the mods too, on the client's world. There is no server world to ask: asking throws,
+        // and after a few throws Kiln turns the whole mod off. After hosting, what Kiln and Shaper remember of that world looks ready.
+        if (joined()) return;
         walls.Tick(); // first: at a server start every tick counts
         leases.Sweep();
         chests.RestoreMatches();

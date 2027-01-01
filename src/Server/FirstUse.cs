@@ -24,7 +24,7 @@ public sealed class FirstUse : IShaperServerFeature
 
     /// <summary>One for the server half.</summary>
     public FirstUse(ModContext context, ShaperServices services)
-        : this(context, () => services.World.Available, () => KilnPropWorld.For(services).Prepare(), () => StartCompiling(context)) { }
+        : this(context, () => !Kiln.Client.IsRemote && services.World.Available, () => KilnPropWorld.For(services).Prepare(), () => StartCompiling(context)) { }
 
     /// <param name="context">The mod's.</param>
     /// <param name="ready">Whether the world is there.</param>

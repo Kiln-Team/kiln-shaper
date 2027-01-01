@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.16.2 — Joining a server after hosting, and a word when you lack access
+
+Update the server and every player's game together. Kiln 0.2.0-dev.33.43 or newer is required.
+
+- Fixed Shaper switching itself off when you hosted a world and then joined a server without restarting the game.
+- If you click with the Shaper Wand or a Shaper Brush on a server that doesn't let you use Shaper, it now tells you so and that an admin can give you access. Before, nothing happened.
+- Left out of the 1.16.0 notes: pasted furniture offers **Pick up** again where its original has an item to give back. In free building, copies of the world's own furniture still offer only **Dismantle**, and so does anything pasted, or saved as a Blueprint, before 1.16.0.
+
 ## 1.16.1 — Kiln 33.43 required, paste preview fixes and safer digging
 
 Update the server and every player's game together. Kiln 0.2.0-dev.33.43 or newer is required.

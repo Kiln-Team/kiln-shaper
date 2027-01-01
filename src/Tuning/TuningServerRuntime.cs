@@ -58,7 +58,7 @@ public sealed class TuningServerRuntime : IShaperServerFeature
     private void Tick(in TickInfo _)
     {
         // Re-resolve live permissions, groups, Shaper settings and rules.json, including already-connected players.
-        if (disposed || stopped || !Rules.Available || !Players.Available || Environment.TickCount64 < nextRefresh) return;
+        if (disposed || stopped || Kiln.Client.IsRemote || !Rules.Available || !Players.Available || Environment.TickCount64 < nextRefresh) return;
         nextRefresh = Environment.TickCount64 + 1000;
         sets.Refresh(Players.All.Where(p => p.InGame).Select(p => p.Entity), p =>
             TuningPolicy.RulesFor(TuningPolicy.Resolve(services.Settings.Tuning, policy.GroupFor(p).Name, Rules.Policy.MaxToolRadius)));
